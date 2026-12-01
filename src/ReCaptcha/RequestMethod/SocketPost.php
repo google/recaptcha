@@ -95,42 +95,49 @@ class SocketPost implements RequestMethod
         $requestTarget = $urlParsed['path'].(isset($urlParsed['query']) ? '?'.$urlParsed['query'] : '');
         $hostHeader = 443 === $port ? $host : $host.':'.$port;
 
-        $handle = fsockopen('ssl://'.$host, $port, $errno, $errstr, $this->timeout);
+        // A failed connection, write or read raises a warning or notice, which applications commonly convert into an exception.
+        set_error_handler(static fn (): bool => true);
 
-        if (false === $handle) {
-            return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
-        }
+        try {
+            $handle = fsockopen('ssl://'.$host, $port, $errno, $errstr, $this->timeout);
 
-        if (0 !== $errno || '' !== $errstr || false === stream_set_timeout($handle, $this->timeout)) {
-            fclose($handle);
+            if (false === $handle) {
+                return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
+            }
 
-            return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
-        }
-
-        $content = $params->toQueryString();
-
-        $request = 'POST '.$requestTarget." HTTP/1.0\r\n";
-        $request .= 'Host: '.$hostHeader."\r\n";
-        $request .= "Content-Type: application/x-www-form-urlencoded\r\n";
-        $request .= 'Content-Length: '.strlen($content)."\r\n";
-        $request .= "Connection: close\r\n\r\n";
-        $request .= $content;
-
-        $totalWritten = 0;
-        $requestLength = strlen($request);
-        while ($totalWritten < $requestLength) {
-            $written = fwrite($handle, substr($request, $totalWritten));
-            if (false === $written || 0 === $written) {
+            if (0 !== $errno || '' !== $errstr || false === stream_set_timeout($handle, $this->timeout)) {
                 fclose($handle);
 
                 return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
             }
-            $totalWritten += $written;
+
+            $content = $params->toQueryString();
+
+            $request = 'POST '.$requestTarget." HTTP/1.0\r\n";
+            $request .= 'Host: '.$hostHeader."\r\n";
+            $request .= "Content-Type: application/x-www-form-urlencoded\r\n";
+            $request .= 'Content-Length: '.strlen($content)."\r\n";
+            $request .= "Connection: close\r\n\r\n";
+            $request .= $content;
+
+            $totalWritten = 0;
+            $requestLength = strlen($request);
+            while ($totalWritten < $requestLength) {
+                $written = fwrite($handle, substr($request, $totalWritten));
+                if (false === $written || 0 === $written) {
+                    fclose($handle);
+
+                    return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
+                }
+                $totalWritten += $written;
+            }
+
+            $response = stream_get_contents($handle);
+
+            fclose($handle);
+        } finally {
+            restore_error_handler();
         }
-
-        $response = stream_get_contents($handle);
-
-        fclose($handle);
 
         if (!is_string($response)) {
             $response = '';

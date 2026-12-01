@@ -97,7 +97,15 @@ class Post implements RequestMethod
             ],
         ];
         $context = stream_context_create($options);
-        $response = file_get_contents($this->siteVerifyUrl, false, $context);
+
+        // A failed request raises a warning, which applications commonly convert into an exception.
+        set_error_handler(static fn (): bool => true);
+
+        try {
+            $response = file_get_contents($this->siteVerifyUrl, false, $context);
+        } finally {
+            restore_error_handler();
+        }
 
         if (!is_string($response)) {
             return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
