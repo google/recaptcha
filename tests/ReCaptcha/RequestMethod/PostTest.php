@@ -133,6 +133,18 @@ class PostTest extends TestCase
         $this->assertEquals('{"success": false, "error-codes": ["'.ReCaptcha::E_BAD_RESPONSE.'"]}', $response);
     }
 
+    public function testRedirectStatusReturnsError(): void
+    {
+        $req = new Post();
+        self::$responseHeaders = [
+            'HTTP/1.1 307 Temporary Redirect',
+            'Location: https://elsewhere.example/recaptcha/api/siteverify',
+        ];
+        self::$assert = static fn (): string => '';
+        $response = $req->submit($this->parameters);
+        $this->assertSame('{"success": false, "error-codes": ["'.ReCaptcha::E_BAD_RESPONSE.'"]}', $response);
+    }
+
     public function testRedirectHeadersEndingIn200ReturnsResponse(): void
     {
         $req = new Post();
@@ -201,6 +213,9 @@ class PostTest extends TestCase
 
         $this->assertArrayHasKey('content', $httpOptions);
         $this->assertEquals($this->parameters->toQueryString(), $httpOptions['content']);
+
+        $this->assertArrayHasKey('follow_location', $httpOptions);
+        $this->assertSame(0, $httpOptions['follow_location']);
 
         $this->assertArrayHasKey('header', $httpOptions);
 
