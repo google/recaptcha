@@ -61,6 +61,16 @@ readonly class RequestParameters
     ) {}
 
     /**
+     * Keep the secret out of var_dump() and print_r() output.
+     *
+     * @return array<mixed>
+     */
+    public function __debugInfo(): array
+    {
+        return ['secret' => new \SensitiveParameterValue($this->secret)] + get_object_vars($this);
+    }
+
+    /**
      * Array representation.
      *
      * @return array<string, string> array formatted parameters
