@@ -93,11 +93,16 @@ class RequestParametersTest extends TestCase
         $params = new RequestParameters('SECRET', 'RESPONSE', 'REMOTEIP', 'VERSION');
 
         ob_start();
-        var_dump($params);
-        $dumped = (string) ob_get_clean();
+
+        try {
+            var_dump($params);
+        } finally {
+            $dumped = (string) ob_get_clean();
+        }
 
         foreach ([$dumped, print_r($params, true)] as $output) {
             $this->assertStringNotContainsString('SECRET', $output);
+            $this->assertStringContainsString('SensitiveParameterValue', $output);
             $this->assertStringContainsString('RESPONSE', $output);
             $this->assertStringContainsString('REMOTEIP', $output);
             $this->assertStringContainsString('VERSION', $output);

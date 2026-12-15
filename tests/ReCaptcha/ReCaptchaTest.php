@@ -143,11 +143,16 @@ class ReCaptchaTest extends TestCase
         ;
 
         ob_start();
-        var_dump($rc);
-        $dumped = (string) ob_get_clean();
+
+        try {
+            var_dump($rc);
+        } finally {
+            $dumped = (string) ob_get_clean();
+        }
 
         foreach ([$dumped, print_r($rc, true)] as $output) {
             $this->assertStringNotContainsString('SITE-SECRET-VALUE', $output);
+            $this->assertStringContainsString('SensitiveParameterValue', $output);
             $this->assertStringContainsString('expected.example', $output);
         }
     }
