@@ -99,7 +99,14 @@ class Post implements RequestMethod
         $context = stream_context_create($options);
 
         // A failed request raises a warning, which applications commonly convert into an exception.
-        set_error_handler(static fn (): bool => true);
+        // Anything else, such as a deprecation, still goes to the handler that was already installed.
+        $previous = set_error_handler(static function (int $level, string $message, string $file, int $line) use (&$previous): bool {
+            if (0 !== ($level & (E_WARNING | E_NOTICE))) {
+                return true;
+            }
+
+            return is_callable($previous) && false !== $previous($level, $message, $file, $line);
+        });
 
         try {
             $response = file_get_contents($this->siteVerifyUrl, false, $context);

@@ -95,8 +95,24 @@ class SocketPost implements RequestMethod
         $requestTarget = $urlParsed['path'].(isset($urlParsed['query']) ? '?'.$urlParsed['query'] : '');
         $hostHeader = 443 === $port ? $host : $host.':'.$port;
 
+        $content = $params->toQueryString();
+
+        $request = 'POST '.$requestTarget." HTTP/1.0\r\n";
+        $request .= 'Host: '.$hostHeader."\r\n";
+        $request .= "Content-Type: application/x-www-form-urlencoded\r\n";
+        $request .= 'Content-Length: '.strlen($content)."\r\n";
+        $request .= "Connection: close\r\n\r\n";
+        $request .= $content;
+
         // A failed connection, write or read raises a warning or notice, which applications commonly convert into an exception.
-        set_error_handler(static fn (): bool => true);
+        // Anything else, such as a deprecation, still goes to the handler that was already installed.
+        $previous = set_error_handler(static function (int $level, string $message, string $file, int $line) use (&$previous): bool {
+            if (0 !== ($level & (E_WARNING | E_NOTICE))) {
+                return true;
+            }
+
+            return is_callable($previous) && false !== $previous($level, $message, $file, $line);
+        });
 
         try {
             $handle = fsockopen('ssl://'.$host, $port, $errno, $errstr, $this->timeout);
@@ -110,15 +126,6 @@ class SocketPost implements RequestMethod
 
                 return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
             }
-
-            $content = $params->toQueryString();
-
-            $request = 'POST '.$requestTarget." HTTP/1.0\r\n";
-            $request .= 'Host: '.$hostHeader."\r\n";
-            $request .= "Content-Type: application/x-www-form-urlencoded\r\n";
-            $request .= 'Content-Length: '.strlen($content)."\r\n";
-            $request .= "Connection: close\r\n\r\n";
-            $request .= $content;
 
             $totalWritten = 0;
             $requestLength = strlen($request);

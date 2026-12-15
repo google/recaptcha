@@ -74,10 +74,20 @@ class SocketPostGlobalState
      */
     public static ?string $warningFrom = null;
 
+    /**
+     * Name of the mocked function that should raise a deprecation, which is not a level the transport handles.
+     */
+    public static ?string $deprecationFrom = null;
+
     public static function warn(string $function): void
     {
         if ($function === self::$warningFrom) {
-            trigger_error($function.'(): simulated failure', E_USER_WARNING);
+            // Raises a genuine E_WARNING, as the real function does on failure.
+            fopen('php://invalid', 'r');
+        }
+
+        if ($function === self::$deprecationFrom) {
+            trigger_error($function.'(): something is deprecated', E_USER_DEPRECATED);
         }
     }
 }
@@ -185,6 +195,7 @@ class SocketPostTest extends TestCase
         SocketPostGlobalState::$fsockopenTimeout = null;
         SocketPostGlobalState::$streamTimeoutSeconds = null;
         SocketPostGlobalState::$warningFrom = null;
+        SocketPostGlobalState::$deprecationFrom = null;
     }
 
     #[DataProvider('failureWarningProvider')]
@@ -222,6 +233,32 @@ class SocketPostTest extends TestCase
             'write' => ['fwrite', true, true, ReCaptcha::E_CONNECTION_FAILED],
             'read' => ['stream_get_contents', true, false, ReCaptcha::E_BAD_RESPONSE],
         ];
+    }
+
+    public function testOtherErrorLevelsStillReachErrorHandler(): void
+    {
+        SocketPostGlobalState::$deprecationFrom = 'stream_get_contents';
+        SocketPostGlobalState::$fgetsResponses = [
+            "HTTP/1.0 200 OK\r\n",
+            "\r\n",
+            'RESPONSEBODY',
+        ];
+
+        $reported = [];
+        set_error_handler(static function (int $level, string $message) use (&$reported): bool {
+            $reported[] = [$level, $message];
+
+            return true;
+        });
+
+        try {
+            $response = new SocketPost()->submit(new RequestParameters('secret', 'response'));
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([[E_USER_DEPRECATED, 'stream_get_contents(): something is deprecated']], $reported);
+        $this->assertSame('RESPONSEBODY', $response);
     }
 
     public function testSubmit(): void
