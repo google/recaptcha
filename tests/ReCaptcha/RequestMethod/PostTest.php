@@ -145,7 +145,7 @@ class PostTest extends TestCase
         $this->assertSame('{"success": false, "error-codes": ["'.ReCaptcha::E_BAD_RESPONSE.'"]}', $response);
     }
 
-    public function testRedirectHeadersEndingIn200ReturnsResponse(): void
+    public function testMultipleStatusLinesUsesFinalStatus(): void
     {
         $req = new Post();
         self::$responseHeaders = [
