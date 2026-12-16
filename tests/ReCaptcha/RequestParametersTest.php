@@ -87,4 +87,25 @@ class RequestParametersTest extends TestCase
             ],
         ];
     }
+
+    public function testDebugOutputDoesNotContainSecret(): void
+    {
+        $params = new RequestParameters('SECRET', 'RESPONSE', 'REMOTEIP', 'VERSION');
+
+        ob_start();
+
+        try {
+            var_dump($params);
+        } finally {
+            $dumped = (string) ob_get_clean();
+        }
+
+        foreach ([$dumped, print_r($params, true)] as $output) {
+            $this->assertStringNotContainsString('SECRET', $output);
+            $this->assertStringContainsString('SensitiveParameterValue', $output);
+            $this->assertStringContainsString('RESPONSE', $output);
+            $this->assertStringContainsString('REMOTEIP', $output);
+            $this->assertStringContainsString('VERSION', $output);
+        }
+    }
 }

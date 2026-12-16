@@ -136,6 +136,27 @@ class ReCaptchaTest extends TestCase
         $this->assertSame('0', $property->getValue($rc));
     }
 
+    public function testDebugOutputDoesNotContainSecret(): void
+    {
+        $rc = new ReCaptcha('SITE-SECRET-VALUE', $this->getMockRequestMethod('{"success": true}'))
+            ->setExpectedHostname('expected.example')
+        ;
+
+        ob_start();
+
+        try {
+            var_dump($rc);
+        } finally {
+            $dumped = (string) ob_get_clean();
+        }
+
+        foreach ([$dumped, print_r($rc, true)] as $output) {
+            $this->assertStringNotContainsString('SITE-SECRET-VALUE', $output);
+            $this->assertStringContainsString('SensitiveParameterValue', $output);
+            $this->assertStringContainsString('expected.example', $output);
+        }
+    }
+
     public function testZeroAsStringIsValidResponse(): void
     {
         $method = $this->getMockRequestMethod('{"success": true}');
