@@ -40,6 +40,7 @@ declare(strict_types=1);
 namespace ReCaptcha\RequestMethod;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use ReCaptcha\ReCaptcha;
@@ -67,6 +68,28 @@ class SocketPostGlobalState
     public static bool $streamSetTimeoutSuccess = true;
     public static ?float $fsockopenTimeout = null;
     public static ?int $streamTimeoutSeconds = null;
+
+    /**
+     * Name of the mocked function that should raise a warning, as the real one does on failure.
+     */
+    public static ?string $warningFrom = null;
+
+    /**
+     * Name of the mocked function that should raise a deprecation, which is not a level the transport handles.
+     */
+    public static ?string $deprecationFrom = null;
+
+    public static function warn(string $function): void
+    {
+        if ($function === self::$warningFrom) {
+            // Raises a genuine E_WARNING, as the real function does on failure.
+            fopen('php://invalid', 'r');
+        }
+
+        if ($function === self::$deprecationFrom) {
+            trigger_error($function.'(): something is deprecated', E_USER_DEPRECATED);
+        }
+    }
 }
 
 /**
@@ -77,6 +100,7 @@ function fsockopen(string $hostname, int $port = -1, int &$errno = 0, string &$e
     SocketPostGlobalState::$fsockopenHostname = $hostname;
     SocketPostGlobalState::$fsockopenPort = $port;
     SocketPostGlobalState::$fsockopenTimeout = $timeout;
+    SocketPostGlobalState::warn('fsockopen');
     $errno = SocketPostGlobalState::$fsockopenErrno;
     $errstr = SocketPostGlobalState::$fsockopenErrstr;
 
@@ -88,6 +112,8 @@ function fsockopen(string $hostname, int $port = -1, int &$errno = 0, string &$e
  */
 function fwrite(\stdClass $handle, string $string, ?int $length = null): false|int
 {
+    SocketPostGlobalState::warn('fwrite');
+
     if (SocketPostGlobalState::$fwriteFails) {
         return false;
     }
@@ -109,6 +135,8 @@ function fwrite(\stdClass $handle, string $string, ?int $length = null): false|i
  */
 function stream_get_contents(\stdClass $handle, ?int $length = null, int $offset = -1): false|string
 {
+    SocketPostGlobalState::warn('stream_get_contents');
+
     if ([] === SocketPostGlobalState::$fgetsResponses) {
         return false;
     }
@@ -166,6 +194,71 @@ class SocketPostTest extends TestCase
         SocketPostGlobalState::$streamSetTimeoutSuccess = true;
         SocketPostGlobalState::$fsockopenTimeout = null;
         SocketPostGlobalState::$streamTimeoutSeconds = null;
+        SocketPostGlobalState::$warningFrom = null;
+        SocketPostGlobalState::$deprecationFrom = null;
+    }
+
+    #[DataProvider('failureWarningProvider')]
+    public function testFailureWarningDoesNotReachErrorHandler(string $function, bool $connects, bool $writeFails, string $expectedError): void
+    {
+        SocketPostGlobalState::$warningFrom = $function;
+        SocketPostGlobalState::$fsockopenSuccess = $connects;
+        SocketPostGlobalState::$fwriteFails = $writeFails;
+
+        $reported = [];
+        set_error_handler(static function (int $level, string $message) use (&$reported): bool {
+            $reported[] = $message;
+
+            return true;
+        });
+
+        try {
+            $response = new SocketPost()->submit(new RequestParameters('secret', 'response'));
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([], $reported);
+        $this->assertSame('{"success": false, "error-codes": ["'.$expectedError.'"]}', $response);
+        $this->assertSame($connects, SocketPostGlobalState::$fcloseCalled);
+    }
+
+    /**
+     * @return array<string, array{string, bool, bool, string}>
+     */
+    public static function failureWarningProvider(): array
+    {
+        return [
+            'connect' => ['fsockopen', false, false, ReCaptcha::E_CONNECTION_FAILED],
+            'write' => ['fwrite', true, true, ReCaptcha::E_CONNECTION_FAILED],
+            'read' => ['stream_get_contents', true, false, ReCaptcha::E_BAD_RESPONSE],
+        ];
+    }
+
+    public function testOtherErrorLevelsStillReachErrorHandler(): void
+    {
+        SocketPostGlobalState::$deprecationFrom = 'stream_get_contents';
+        SocketPostGlobalState::$fgetsResponses = [
+            "HTTP/1.0 200 OK\r\n",
+            "\r\n",
+            'RESPONSEBODY',
+        ];
+
+        $reported = [];
+        set_error_handler(static function (int $level, string $message) use (&$reported): bool {
+            $reported[] = [$level, $message];
+
+            return true;
+        });
+
+        try {
+            $response = new SocketPost()->submit(new RequestParameters('secret', 'response'));
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([[E_USER_DEPRECATED, 'stream_get_contents(): something is deprecated']], $reported);
+        $this->assertSame('RESPONSEBODY', $response);
     }
 
     public function testSubmit(): void

@@ -124,6 +124,57 @@ class PostTest extends TestCase
         $this->assertEquals('{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}', $response);
     }
 
+    public function testConnectionFailureWarningDoesNotReachErrorHandler(): void
+    {
+        $reported = [];
+        set_error_handler(static function (int $level, string $message) use (&$reported): bool {
+            $reported[] = $message;
+
+            return true;
+        });
+
+        try {
+            $req = new Post('https://bad.connection/');
+            self::$assert = static function (): bool {
+                // Raises a genuine E_WARNING, as file_get_contents() does when the request fails.
+                fopen('php://invalid', 'r');
+
+                return false;
+            };
+            $response = $req->submit($this->parameters);
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([], $reported);
+        $this->assertSame('{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}', $response);
+    }
+
+    public function testOtherErrorLevelsStillReachErrorHandler(): void
+    {
+        $reported = [];
+        set_error_handler(static function (int $level, string $message) use (&$reported): bool {
+            $reported[] = [$level, $message];
+
+            return true;
+        });
+
+        try {
+            $req = new Post();
+            self::$assert = static function (): string {
+                trigger_error('something is deprecated', E_USER_DEPRECATED);
+
+                return 'RESPONSEBODY';
+            };
+            $response = $req->submit($this->parameters);
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([[E_USER_DEPRECATED, 'something is deprecated']], $reported);
+        $this->assertSame('RESPONSEBODY', $response);
+    }
+
     public function testBadHttpStatusReturnsError(): void
     {
         $req = new Post();
