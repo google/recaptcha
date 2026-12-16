@@ -91,6 +91,8 @@ class Post implements RequestMethod
             'http' => [
                 'header' => "Content-type: application/x-www-form-urlencoded\r\n",
                 'method' => 'POST',
+                // A 307 or 308 would re-send the body, which carries the secret, to wherever the redirect points.
+                'follow_location' => 0,
                 'content' => $params->toQueryString(),
                 'timeout' => $this->timeout,
                 'ignore_errors' => true,
