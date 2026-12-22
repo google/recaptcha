@@ -40,6 +40,7 @@ declare(strict_types=1);
 namespace ReCaptcha\RequestMethod;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use ReCaptcha\ReCaptcha;
@@ -53,6 +54,11 @@ class CurlPostGlobalState
     public static ?string $initUrl = null;
     public static int $initCount = 0;
     public static bool $initFails = false;
+
+    /**
+     * Hand out a genuine CurlHandle, which PHP refuses to serialize, instead of a stand-in object.
+     */
+    public static bool $initReturnsRealHandle = false;
     public static int $httpCode = 200;
 
     /**
@@ -71,7 +77,11 @@ function curl_init(?string $url = null): false|object
     ++CurlPostGlobalState::$initCount;
     CurlPostGlobalState::$initUrl = $url;
 
-    return CurlPostGlobalState::$initFails ? false : new \stdClass();
+    if (CurlPostGlobalState::$initFails) {
+        return false;
+    }
+
+    return CurlPostGlobalState::$initReturnsRealHandle ? \curl_init() : new \stdClass();
 }
 
 /**
@@ -114,6 +124,7 @@ class CurlPostTest extends TestCase
         CurlPostGlobalState::$initUrl = null;
         CurlPostGlobalState::$initCount = 0;
         CurlPostGlobalState::$initFails = false;
+        CurlPostGlobalState::$initReturnsRealHandle = false;
         CurlPostGlobalState::$httpCode = 200;
         CurlPostGlobalState::$setoptArrayOptions = null;
         CurlPostGlobalState::$execResponse = 'RESPONSEBODY';
@@ -154,8 +165,11 @@ class CurlPostTest extends TestCase
         $this->assertSame(2, CurlPostGlobalState::$initCount);
     }
 
+    #[RequiresPhpExtension('curl')]
     public function testSerializingAfterARequestLeavesTheHandleOut(): void
     {
+        CurlPostGlobalState::$initReturnsRealHandle = true;
+
         $pc = new CurlPost('https://over.ride/some/path', 10);
         $this->assertSame('RESPONSEBODY', $pc->submit(new RequestParameters('secret', 'response1')));
 
