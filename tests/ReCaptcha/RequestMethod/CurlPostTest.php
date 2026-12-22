@@ -154,6 +154,21 @@ class CurlPostTest extends TestCase
         $this->assertSame(2, CurlPostGlobalState::$initCount);
     }
 
+    public function testSerializingAfterARequestLeavesTheHandleOut(): void
+    {
+        $pc = new CurlPost('https://over.ride/some/path', 10);
+        $this->assertSame('RESPONSEBODY', $pc->submit(new RequestParameters('secret', 'response1')));
+
+        $restored = unserialize(serialize($pc));
+        $this->assertInstanceOf(CurlPost::class, $restored);
+        $this->assertSame('RESPONSEBODY', $restored->submit(new RequestParameters('secret', 'response2')));
+
+        $this->assertSame(2, CurlPostGlobalState::$initCount);
+        $this->assertSame('https://over.ride/some/path', CurlPostGlobalState::$initUrl);
+        $this->assertIsArray(CurlPostGlobalState::$setoptArrayOptions);
+        $this->assertSame(10, CurlPostGlobalState::$setoptArrayOptions[CURLOPT_TIMEOUT]);
+    }
+
     public function testNegativeTimeoutReturnsError(): void
     {
         $pc = new CurlPost(null, -1);

@@ -87,6 +87,16 @@ class CurlPost implements RequestMethod
     }
 
     /**
+     * Leave the cURL handle out when serializing, as PHP cannot serialize one. The next request opens a new handle.
+     *
+     * @return array<mixed>
+     */
+    public function __serialize(): array
+    {
+        return ['handle' => null] + get_object_vars($this);
+    }
+
+    /**
      * Submit the cURL request with the specified parameters.
      *
      * @param RequestParameters $params Request parameters
