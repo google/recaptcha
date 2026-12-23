@@ -7,20 +7,24 @@
 [![Total downloads](https://poser.pugx.org/google/recaptcha/downloads.svg)](https://packagist.org/packages/google/recaptcha)
 [![License](https://poser.pugx.org/google/recaptcha/license.svg)](https://packagist.org/packages/google/recaptcha)
 
-reCAPTCHA is a free CAPTCHA service that protects websites from spam and abuse.
-This is a PHP library that wraps up the server-side verification step required
-to process responses from the reCAPTCHA service. This client supports both v2
-and v3.
+Google Cloud reCAPTCHA protects websites from spam and abuse across Essentials,
+Standard, and Enterprise tiers, with a free tier of 10,000 assessments per
+month. This PHP library wraps the server-side `siteverify` API for existing and
+Cloud-migrated reCAPTCHA v2 and v3 keys using their legacy secret key.
 
 - reCAPTCHA: https://cloud.google.com/security/products/recaptcha
+- Cloud Console: https://console.cloud.google.com/security/recaptcha
 - This repo: https://github.com/google/recaptcha
 - Hosted demo: https://recaptcha-demo.appspot.com/
 - Version: 2.3.0
 - License: BSD, see [LICENSE](LICENSE)
 
 > [!IMPORTANT]
-> **reCAPTCHA Enterprise** is supported via the [Google Cloud Recaptcha Enterprise for
-PHP client](https://docs.cloud.google.com/php/docs/reference/cloud-recaptcha-enterprise/).
+> For **new integrations**, Android mobile apps, or Google Cloud reCAPTCHA
+> Enterprise features, use the [Google Cloud reCAPTCHA Enterprise PHP
+> client](https://github.com/googleapis/google-cloud-php-recaptcha-enterprise)
+> (`google/cloud-recaptcha-enterprise`) and the `CreateAssessment` API instead
+> of `siteverify`.
 
 ## Installation
 
@@ -50,14 +54,14 @@ Only the current `2.x` release series receives active updates and fixes.
 | Version | PHP Requirement | Supported |
 | :--- | :--- | :--- |
 | `2.x` | `>=8.4` | Yes |
-| `1.4` – `1.5` | `>=8.4` | No (`1.x` compatibility line) |
+| `1.4` - `1.5` | `>=8.4` | No (`1.x` compatibility line) |
 | `1.3` | `>=8.0` | No |
 | `1.2` and earlier | `>=5.5` | No |
 
 ### Direct download
 
 Download the [ZIP file](https://github.com/google/recaptcha/archive/main.zip)
-and extract into your project. An autoloader script is provided in
+and extract into your project. A standalone autoloader script is provided in
 `src/autoload.php` which you can require into your script. For example:
 
 ```php
@@ -71,130 +75,150 @@ own autoloader or require the needed files directly in your code.
 
 ## Usage
 
-First obtain the appropriate keys for the type of reCAPTCHA you wish to
-integrate at https://www.google.com/recaptcha/admin.
+Manage your reCAPTCHA v2 or v3 keys in the [Google Cloud
+Console](https://console.cloud.google.com/security/recaptcha). For existing or
+Cloud-migrated keys, open the key details in Cloud Console and choose **Use
+legacy key** under **Integration** to retrieve the secret key required by
+`siteverify`.
 
-Then follow the [integration guide on the developer
-site](https://developers.google.com/recaptcha/intro) to add the reCAPTCHA
-functionality into your frontend.
+Follow the [integration guide on the developer
+site](https://developers.google.com/recaptcha/intro) to add the reCAPTCHA widget
+or script to your frontend.
 
-This library comes in when you need to verify the user's response. On the PHP
-side you need the response from the reCAPTCHA service and secret key from your
-credentials. Instantiate the `ReCaptcha` class with your secret key, specify any
-additional validation rules, and then call `verify()` with the reCAPTCHA
-response (usually in `$_POST[\ReCaptcha\ReCaptcha::RESPONSE_KEY]` or the
-response from `grecaptcha.execute()` in JS which is in `$gRecaptchaResponse` in
-the example) and user's IP address. For example:
-
-```php
-<?php
-$recaptcha = new \ReCaptcha\ReCaptcha($secret);
-$resp = $recaptcha->setExpectedHostname('recaptcha-demo.appspot.com')
-                  ->verify($gRecaptchaResponse, $remoteIp);
-if ($resp->isSuccess()) {
-    // Verified!
-} else {
-    $errors = $resp->getErrorCodes();
-}
-```
-
-The following methods are available:
-
-- `setExpectedHostname($hostname)`: ensures the hostname matches. You must do
-  this if you have disabled "Domain/Package Name Validation" for your
-  credentials. **Note:** if you need to validate against multiple hostnames,
-  do not use this method. Instead, check the `$resp->getHostname()` against
-  your list of allowed hostnames after calling `verify()`.
-- `setExpectedApkPackageName($apkPackageName)`: if you're verifying a response
-  from an Android app. Again, you must do this if you have disabled
-  "Domain/Package Name Validation" for your credentials.
-- `setExpectedAction($action)`: ensures the action matches for the v3 API.
-- `setScoreThreshold($threshold)`: set a score threshold for responses from the
-  v3 API.
-- `setChallengeTimeout($timeoutSeconds)`: set a timeout between the user passing
-  the reCAPTCHA and your server processing it.
-
-Each of the `set`\*`()` methods return the `ReCaptcha` instance so you can chain
-them together. For example:
-
-```php
-<?php
-$recaptcha = new \ReCaptcha\ReCaptcha($secret);
-$resp = $recaptcha->setExpectedHostname('recaptcha-demo.appspot.com')
-                  ->setExpectedAction('homepage')
-                  ->setScoreThreshold(0.5)
-                  ->verify($gRecaptchaResponse, $remoteIp);
-
-if ($resp->isSuccess()) {
-    // Verified!
-} else {
-    $errors = $resp->getErrorCodes();
-}
-```
-
-Each `set`\*`()` method also has an immutable `with`\*`()` counterpart
-(`withExpectedHostname()`, `withExpectedApkPackageName()`,
-`withExpectedAction()`, `withScoreThreshold()`, `withChallengeTimeout()`) that
-returns a cloned `ReCaptcha` instance rather than mutating the existing instance
-in place. Use `with`\*`()` when sharing a base `ReCaptcha` instance in a
-dependency injection container or persistent worker runtime:
+On the PHP side, instantiate `ReCaptcha` with your secret key, configure
+validation rules using the immutable `with*()` builder methods, and call
+`verify()` with the user response token (usually from
+`$_POST[\ReCaptcha\ReCaptcha::RESPONSE_KEY]` for v2 forms or `grecaptcha.execute()`
+for v3) and the user's IP address:
 
 ```php
 <?php
 $baseRecaptcha = (new \ReCaptcha\ReCaptcha($secret))
-    ->withExpectedHostname('recaptcha-demo.appspot.com')
-    ->withChallengeTimeout(120);
+    ->withExpectedHostname('example.com')
+    ->withChallengeTimeout(60);
 
 $resp = $baseRecaptcha
     ->withExpectedAction('homepage')
     ->withScoreThreshold(0.5)
     ->verify($gRecaptchaResponse, $remoteIp);
+
+if ($resp->isSuccess()) {
+    // Verified!
+} else {
+    $errors = $resp->getErrorCodes();
+}
 ```
 
-You can find the constants for the library's error codes in the `ReCaptcha`
-class constants, e.g. `ReCaptcha::E_HOSTNAME_MISMATCH`, and check for a specific
-error code via `$resp->hasErrorCode(\ReCaptcha\ReCaptcha::E_HOSTNAME_MISMATCH)`.
+Each `with*()` method returns a cloned `ReCaptcha` instance without mutating
+the original, making it safe to share a configured base instance in a dependency
+injection container or persistent worker runtime:
+
+- `withExpectedHostname(string $hostname)`: verifies that the returned hostname
+  matches (case-insensitive). Required if "Domain/Package Name Validation" is
+  disabled for your key. If you allow multiple hostnames, omit this method and
+  check `$resp->getHostname()` against your allowlist after calling `verify()`.
+- `withExpectedAction(string $action)`: verifies that the v3 action matches
+  (compared case-insensitively with `strcasecmp()`). Action names may contain
+  `[A-Za-z0-9/_]` and should identify a flow or page rather than a specific
+  user.
+- `withScoreThreshold(float $threshold)`: requires the v3 score (`0.0` to `1.0`)
+  to be greater than or equal to `$threshold`.
+- `withChallengeTimeout(int $timeoutSeconds)`: checks elapsed time since
+  `challenge_ts` (the challenge load timestamp). Google already expires tokens
+  after 2 minutes (`timeout-or-duplicate`), so use this method only to enforce
+  a stricter window (`< 120` seconds).
+- `withExpectedApkPackageName(string $apkPackageName)`: verifies the Android
+  APK package name. **Legacy SafetyNet only:** `apk_package_name` applies only
+  to the discontinued SafetyNet reCAPTCHA Android API (shut down in Q3 2025).
+  Android applications should migrate to
+  [`google/cloud-recaptcha-enterprise`](https://github.com/googleapis/google-cloud-php-recaptcha-enterprise)
+  with the Google Cloud reCAPTCHA Mobile SDK.
+
+Legacy mutable counterparts (`setExpectedHostname()`, `setExpectedAction()`,
+`setScoreThreshold()`, `setChallengeTimeout()`, and
+`setExpectedApkPackageName()`) remain supported for single-use instances and
+mutate `$this` in place before returning it.
+
+> [!NOTE]
+> **Transport sharing across `with*()` clones:** Cloned `ReCaptcha` instances
+> share the underlying `RequestMethod` instance so `CurlPost` can reuse
+> connections in synchronous runtimes such as PHP-FPM. In concurrent coroutine
+> or Fiber runtimes, inject a coroutine-safe `RequestMethod` implementation.
+
+> [!NOTE]
+> **Secret handling:** `#[\SensitiveParameter]` and `__debugInfo()` keep the
+> secret key out of stack traces, `var_dump()`, and `print_r()` output.
+> `serialize()` and `var_export()` still include the secret in plaintext to
+> preserve `2.x` serialization compatibility, so avoid serializing `ReCaptcha`
+> or `RequestParameters` instances to logs or untrusted storage.
+
+### Reading the response
+
+`verify()` always returns a `ReCaptcha\Response` object (it never throws on
+network errors, invalid JSON, or failed verification checks). `Response`
+implements `\JsonSerializable` and exposes the following methods:
+
+| Method | Return type | Description |
+| :--- | :--- | :--- |
+| `isSuccess()` | `bool` | Whether upstream and local checks all passed |
+| `getErrorCodes()` | `array<string>` | Upstream and local error codes |
+| `hasErrorCode(string $errorCode)` | `bool` | Whether a specific error code is present |
+| `getHostname()` | `string` | Hostname where the challenge was solved |
+| `getChallengeTs()` | `string` | ISO-8601 timestamp of challenge load |
+| `getScore()` | `?float` | Score (`0.0` to `1.0`) for v3 responses, or `null` |
+| `getAction()` | `string` | Action name for v3 responses |
+| `getApkPackageName()` | `string` | Android APK package name (legacy SafetyNet only) |
+| `toArray()` | `array` | Associative array representation (also returned by `jsonSerialize()`) |
+
+Library-generated error code constants are defined on `ReCaptcha` (for example
+`ReCaptcha::E_HOSTNAME_MISMATCH`), and can be tested with
+`$resp->hasErrorCode(\ReCaptcha\ReCaptcha::E_HOSTNAME_MISMATCH)`.
+
+### Service behavior and local testing notes
+
+- **Over-quota fail-open (v3 / Essentials):** On keys without billing enabled,
+  exceeding the 10,000 assessments/month free tier causes `siteverify` to fail
+  open with `"success": true`, a static `"score": 0.9`, and an over-quota entry
+  in the JSON `"error-codes"` field. In `v2.3.0`, `Response::fromJson()`
+  discards `"error-codes"` when `"success"` is `true` (preserving them in
+  `getErrorCodes()` is tracked in
+  [#659](https://github.com/google/recaptcha/issues/659)), so monitor quota
+  usage in Google Cloud Console.
+- **Local development and test keys:** Register `localhost` on your key for
+  local testing (or configure an allowlist in development). Official v2 test
+  keys return `hostname: testkey.google.com`.
+- **Internationalized domain names (IDNs):** `siteverify` returns hostnames in
+  Punycode (ASCII), so pass the Punycode form to `withExpectedHostname()`.
 
 ### Alternate request methods
 
 > [!NOTE]
 > As of version 1.4.2, the default behavior has changed.
 
-By default, the library will attempt to use [cURL](https://www.php.net/curl) to make the
-POST request to the reCAPTCHA service. This is handled by the
-[`RequestMethod\CurlPost`](./src/ReCaptcha/RequestMethod/CurlPost.php) class.
-If cURL is not available, it will fall back to using
+By default, the library uses [cURL](https://www.php.net/curl) via
+[`RequestMethod\CurlPost`](./src/ReCaptcha/RequestMethod/CurlPost.php). If cURL
+is not available, it falls back to
 [`stream_context_create()`](https://www.php.net/stream_context_create) and
-[`file_get_contents()`](https://www.php.net/file_get_contents) via the
-[`RequestMethod\Post`](./src/ReCaptcha/RequestMethod/Post.php) class.
+[`file_get_contents()`](https://www.php.net/file_get_contents) via
+[`RequestMethod\Post`](./src/ReCaptcha/RequestMethod/Post.php).
 
-To keep the previous behavior of always using `file_get_contents()` regardless of cURL's availability, you can explicitly configure it:
-
-```php
-<?php
-$recaptcha = new \ReCaptcha\ReCaptcha($secret, new \ReCaptcha\RequestMethod\Post());
-```
-
-You may need to use other methods for making requests in your environment. The
-[`ReCaptcha`](./src/ReCaptcha/ReCaptcha.php) class allows an optional
-[`RequestMethod`](./src/ReCaptcha/RequestMethod.php) instance to configure this.
-For example, if you want to force the use of [cURL](https://www.php.net/curl) you
-can do this:
+You can also pass an explicit [`RequestMethod`](./src/ReCaptcha/RequestMethod.php)
+instance as the second constructor argument:
 
 ```php
 <?php
+// Explicit cURL transport
 $recaptcha = new \ReCaptcha\ReCaptcha($secret, new \ReCaptcha\RequestMethod\CurlPost());
-```
 
-Alternatively, you can also use a [socket](https://www.php.net/fsockopen):
+// Explicit file_get_contents() stream transport
+$recaptcha = new \ReCaptcha\ReCaptcha($secret, new \ReCaptcha\RequestMethod\Post());
 
-```php
-<?php
+// Explicit fsockopen() TLS socket transport
 $recaptcha = new \ReCaptcha\ReCaptcha($secret, new \ReCaptcha\RequestMethod\SocketPost());
 ```
 
-Each `RequestMethod` implementation also accepts an optional custom verify URL
-(such as `ReCaptcha::SITE_VERIFY_URL_ALTERNATIVE` when `www.google.com` is not
+Each built-in `RequestMethod` accepts an optional custom verify URL (such as
+`ReCaptcha::SITE_VERIFY_URL_ALTERNATIVE` when `www.google.com` is not
 accessible) and an optional timeout in seconds (default `60`):
 
 ```php
@@ -204,6 +228,13 @@ $recaptcha = new \ReCaptcha\ReCaptcha(
     new \ReCaptcha\RequestMethod\CurlPost(\ReCaptcha\ReCaptcha::SITE_VERIFY_URL_ALTERNATIVE, 10)
 );
 ```
+
+- When using `ReCaptcha::SITE_VERIFY_URL_ALTERNATIVE`
+  (`https://www.recaptcha.net/recaptcha/api/siteverify`), also load the
+  client-side script from `https://www.recaptcha.net/recaptcha/api.js`.
+- `CurlPost` enforces a total request timeout (`CURLOPT_TIMEOUT` and
+  `CURLOPT_CONNECTTIMEOUT`), whereas PHP stream timeouts in `Post` and
+  `SocketPost` act as per-read inactivity timeouts.
 
 For more details on usage and structure, see [ARCHITECTURE](ARCHITECTURE.md).
 
@@ -216,7 +247,7 @@ run the examples locally by using the Composer script:
 composer run-script serve-examples
 ```
 
-This makes use of the in-built PHP dev server to host the examples at
+This makes use of the built-in PHP dev server to host the examples at
 http://localhost:8080/
 
 These are also hosted on Google App Engine Standard environment at
@@ -229,7 +260,8 @@ project](https://cloud.google.com/appengine/docs/standard/php-gen2/runtime).
 No one ever has enough engineers, so we're very happy to accept contributions
 via Pull Requests. For details, see [CONTRIBUTING](CONTRIBUTING.md).
 
-To set up your local checkout, install the dependencies:
+Local development requires PHP `>=8.4` and either Xdebug or PCOV (for code
+coverage in `composer run test`). Install development dependencies with:
 
 ```bash
 composer install
@@ -242,17 +274,15 @@ composer update
 git add composer.json composer.lock
 ```
 
-Before committing code, make sure it meets the quality and formatting standards:
+Before committing code, run all five CI quality gates locally:
 
 ```bash
 composer validate --strict
 composer audit
+composer run lint
 composer run phpstan
-composer run lint-fix
-```
-
-Run the tests before submitting. Make sure you add or update tests to cover any changes you make:
-
-```bash
 composer run test
 ```
+
+Use `composer run lint-fix` to automatically fix code-style issues flagged by
+`composer run lint`.

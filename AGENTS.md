@@ -1,4 +1,4 @@
-# AGENTS.md — Contributor & Maintainer Guide for AI Agents
+# AGENTS.md - Contributor & Maintainer Guide for AI Agents
 
 This file provides authoritative context, architectural invariants, branching policies, and verification requirements for AI coding agents and maintainers working on [`google/recaptcha`](https://github.com/google/recaptcha).
 
@@ -6,8 +6,8 @@ This file provides authoritative context, architectural invariants, branching po
 
 ## 1. Project Identity & Core Constraints
 
-- **Purpose**: Official PHP client library for verifying Google reCAPTCHA (`v2` Checkbox, `v2` Invisible, and `v3`) tokens against the `siteverify` endpoint (`https://www.google.com/recaptcha/api/siteverify`).
-- **Scope Boundary**: This library targets the standard reCAPTCHA `siteverify` API. Projects using Google Cloud reCAPTCHA Enterprise should use [`google/cloud-recaptcha-enterprise`](https://github.com/googleapis/google-cloud-php-recaptcha-enterprise).
+- **Purpose**: Official PHP client library for verifying Google reCAPTCHA (`v2` Checkbox, `v2` Invisible, and `v3`) tokens against the legacy `siteverify` endpoint (`https://www.google.com/recaptcha/api/siteverify`).
+- **Scope Boundary**: Google Cloud reCAPTCHA offers Essentials, Standard, and Enterprise tiers with a 10,000 assessments/month free tier. This library targets the `siteverify` API for existing and Cloud-migrated v2/v3 keys using their legacy secret key from Google Cloud Console. New integrations, Android mobile apps (SafetyNet was shut down in Q3 2025), and Google Cloud reCAPTCHA Enterprise features should use [`google/cloud-recaptcha-enterprise`](https://github.com/googleapis/google-cloud-php-recaptcha-enterprise) (`CreateAssessment`).
 - **Zero Runtime Dependencies**:
   - `composer.json` `require` MUST only specify `"php": ">=8.4"` (and optional PHP extensions in `suggest` if ever needed). Never add third-party runtime packages to `require`.
   - The library MUST work both via Composer's PSR-4 autoloader (`vendor/autoload.php`) and via the standalone autoloader (`src/autoload.php`) for non-Composer installations.
@@ -35,9 +35,10 @@ This file provides authoritative context, architectural invariants, branching po
 ### Release Checklist
 When preparing a new release (`X.Y.Z`):
 1. Update `ReCaptcha::VERSION` (`public const VERSION = 'php_X.Y.Z';`) in [`src/ReCaptcha/ReCaptcha.php`](src/ReCaptcha/ReCaptcha.php).
-2. If starting a new minor/major series, update `extra.branch-alias.dev-main` in [`composer.json`](composer.json).
-3. Run all quality gates (`composer validate --strict`, `composer audit`, `composer run lint`, `composer run phpstan`, `composer run test`).
-4. Tag `X.Y.Z` on the target branch and publish structured GitHub Release notes (`Overview`, `Breaking Changes` if major, `Bug Fixes` / `What's Changed`, `Compatibility & Upgrade Guide`, and `Full Changelog` compare link).
+2. Update `- Version: X.Y.Z` in [`README.md`](README.md).
+3. If starting a new minor/major series, update `extra.branch-alias.dev-main` in [`composer.json`](composer.json), run `composer update --lock`, and update the series references in Section 2 of [`AGENTS.md`](AGENTS.md).
+4. Run all quality gates (`composer validate --strict`, `composer audit`, `composer run lint`, `composer run phpstan`, `composer run test`).
+5. Tag `X.Y.Z` on the target branch and publish structured GitHub Release notes (`Overview`, `Breaking Changes` if major, `Bug Fixes` / `What's Changed`, `Compatibility & Upgrade Guide`, and `Full Changelog` compare link).
 
 ---
 
@@ -61,12 +62,18 @@ src/
 1. **No Exceptions on Network or Validation Failures**:
    - `ReCaptcha::__construct()` throws `\RuntimeException` if `$secret` is empty (`''`), and PHP throws `\TypeError` if invalid types are passed under `strict_types=1`.
    - `ReCaptcha::verify()` and `RequestMethod::submit()` **never throw** on network errors, malformed JSON, or failed verification checks. Instead, transports return synthetic JSON error payloads (`E_CONNECTION_FAILED`, `E_BAD_RESPONSE`), `Response::fromJson()` returns `E_INVALID_JSON` or `E_UNKNOWN_ERROR`, and `ReCaptcha::verify()` returns a `Response` with `isSuccess() === false` and populated `getErrorCodes()`.
-2. **Transport Security & Resource Management**:
-   - **TLS Verification**: Always keep peer verification enabled (`CURLOPT_SSL_VERIFYPEER => true` in `CurlPost`; `verify_peer => true` and `verify_peer_name => true` in `Post`; `ssl://` in `SocketPost`).
-   - **Timeouts**: All 3 transports enforce a 60-second timeout (`CURLOPT_TIMEOUT => 60`, `CURLOPT_CONNECTTIMEOUT => 60`, stream `timeout => 60`, `fsockopen` + `stream_set_timeout` 60s).
-   - **Resource Cleanup**:
-     - Do **not** call `curl_close()` in `CurlPost` (`curl_close()` is a no-op since PHP 8.0 and deprecated in PHP 8.5; `CurlHandle` closes automatically when out of scope).
-     - Always call `fclose($handle)` on every exit path in `SocketPost` once `fsockopen()` returns a valid handle (including when `stream_set_timeout()` fails).
+2. **Secret Handling (`v2.2`-`v2.3`)**:
+   - `ReCaptcha::__construct()` and `RequestParameters::__construct()` mark `$secret` with `#[\SensitiveParameter]`, and both classes implement `__debugInfo()` using `\SensitiveParameterValue` so `$secret` is kept out of stack traces, `var_dump()`, and `print_r()`.
+   - `serialize()` and `var_export()` remain unchanged to preserve `2.x` serialization compatibility.
+3. **Transport Security & Resource Management (`v2.1`-`v2.3`)**:
+   - **TLS Verification**: Keep peer verification enabled across all transports (`CURLOPT_SSL_VERIFYPEER => true` and `CURLOPT_SSL_VERIFYHOST => 2` in `CurlPost`; `verify_peer => true` and `verify_peer_name => true` in `Post`; `ssl://` in `SocketPost`).
+   - **Redirect & URL Hardening**: `Post` sets `follow_location => 0` so HTTP `307`/`308` redirects cannot forward the POST body carrying `$secret`. `SocketPost` rejects non-HTTPS URLs and any URL containing CR, LF, or NUL (`[\r\n\0]`).
+   - **Error Handler Suppression**: `Post` and `SocketPost` wrap stream/socket operations in a scoped `set_error_handler()` (restored in `finally`) that suppresses only `E_WARNING | E_NOTICE` while forwarding other levels (such as deprecations) to any previous handler.
+   - **Configurable Timeouts**: All 3 transports accept `int $timeout = 60` seconds and fail closed with `E_CONNECTION_FAILED` on negative timeouts (`CurlPost` enforces total `CURLOPT_TIMEOUT`/`CURLOPT_CONNECTTIMEOUT`; `Post` and `SocketPost` apply per-read stream timeouts).
+   - **HTTP 200 Status Validation**: All 3 transports verify an HTTP `200` status code and return synthetic `E_BAD_RESPONSE` JSON otherwise.
+   - **Resource Cleanup & Handle Reuse**:
+     - `CurlPost` lazily initializes and reuses its `CurlHandle` across requests, resets `$handle = null` in `__clone()`, and does **not** call `curl_close()` (`curl_close()` is a no-op since PHP 8.0 and deprecated in PHP 8.5; `CurlHandle` closes automatically when out of scope).
+     - `SocketPost` calls `fclose($handle)` on every exit path once `fsockopen()` returns a valid handle (including when `stream_set_timeout()` or `fwrite()` fails).
 
 ---
 
@@ -78,7 +85,7 @@ src/
   - [`phpunit.xml.dist`](phpunit.xml.dist) enables `beStrictAboutCoverageMetadata="true"`, `beStrictAboutOutputDuringTests="true"`, and `failOn*` (`Warning`, `Risky`, `Deprecation`, `Notice`, `EmptyTestSuite`).
   - Every test class MUST declare explicit `#[CoversClass(...)]` and `#[UsesClass(...)]` PHPUnit attributes (never `@coversNothing`).
 - **Namespace-Scoped Function Mocking**:
-  - Because `CurlPost`, `Post`, `SocketPost`, and `ReCaptcha` call unqualified PHP built-in functions (`function_exists`, `curl_init`, `curl_setopt_array`, `curl_exec`, `file_get_contents`, `fsockopen`, `fwrite`, `stream_get_contents`, `stream_set_timeout`, `fclose`) from within the `ReCaptcha` or `ReCaptcha\RequestMethod` namespaces, tests intercept these calls by defining namespace-scoped functions backed by static state classes (`GlobalState`, `CurlPostGlobalState`, `PostTest::$assert`, `SocketPostGlobalState`).
+  - Because `CurlPost`, `Post`, `SocketPost`, and `ReCaptcha` call unqualified PHP built-in functions (`function_exists`, `curl_init`, `curl_setopt_array`, `curl_exec`, `curl_getinfo`, `file_get_contents`, `http_get_last_response_headers`, `fsockopen`, `fwrite`, `stream_get_contents`, `stream_set_timeout`, `fclose`) from within the `ReCaptcha` or `ReCaptcha\RequestMethod` namespaces, tests intercept these calls by defining namespace-scoped functions backed by static state classes (`GlobalState`, `CurlPostGlobalState`, `PostTest::$assert`, `SocketPostGlobalState`).
   - Always reset static mock state in `setUp()` or `tearDown()`.
   - In `src/`, do **not** prefix those mocked built-in functions with a leading backslash (`\curl_exec`, `\file_get_contents`, etc.), as doing so bypasses namespace lookup and breaks the unit test mocks.
 
