@@ -173,7 +173,8 @@ class SocketPost implements RequestMethod
 
             $response = stream_get_contents($handle, self::MAX_RESPONSE_BYTES);
             $meta = stream_get_meta_data($handle);
-            if ($meta['timed_out']) {
+            // A server that ignores "Connection: close" also ends in a timeout, after sending a complete response.
+            if ($meta['timed_out'] && !json_validate((string) strstr((string) $response, "\r\n\r\n"))) {
                 return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
             }
         } finally {

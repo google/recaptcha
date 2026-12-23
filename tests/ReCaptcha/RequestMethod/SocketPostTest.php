@@ -362,6 +362,28 @@ class SocketPostTest extends TestCase
         $this->assertTrue(SocketPostGlobalState::$fcloseCalled);
     }
 
+    public function testReadTimeoutAfterCompleteBodyReturnsBody(): void
+    {
+        SocketPostGlobalState::$streamTimedOut = true;
+        SocketPostGlobalState::$streamResponses = ["HTTP/1.1 200 OK\r\n\r\n", '{"success":true}'];
+
+        $response = new SocketPost()->submit(new RequestParameters('secret', 'response'));
+
+        $this->assertSame('{"success":true}', $response);
+        $this->assertTrue(SocketPostGlobalState::$fcloseCalled);
+    }
+
+    public function testReadTimeoutWithPartialBodyReturnsConnectionFailed(): void
+    {
+        SocketPostGlobalState::$streamTimedOut = true;
+        SocketPostGlobalState::$streamResponses = ["HTTP/1.1 200 OK\r\n\r\n", '{"succes'];
+
+        $response = new SocketPost()->submit(new RequestParameters('secret', 'response'));
+
+        $this->assertSame('{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}', $response);
+        $this->assertTrue(SocketPostGlobalState::$fcloseCalled);
+    }
+
     public function testReadTimeoutReturnsConnectionFailed(): void
     {
         SocketPostGlobalState::$streamTimedOut = true;
