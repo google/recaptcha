@@ -235,6 +235,20 @@ class CurlPostTest extends TestCase
         $this->assertSame(10, CurlPostGlobalState::$setoptArrayOptions[CURLOPT_TIMEOUT]);
     }
 
+    public function testUnserializingAClientStoredBy200UsesTheDefaultTimeout(): void
+    {
+        // What serialize(new CurlPost()) produced on 2.0.0, where the class had no timeout property yet.
+        $stored = "O:32:\"ReCaptcha\\RequestMethod\\CurlPost\":1:{s:47:\"\0ReCaptcha\\RequestMethod\\CurlPost\0siteVerifyUrl\";s:47:\"https://www.google.com/recaptcha/api/siteverify\";}";
+
+        $restored = unserialize($stored);
+        $this->assertInstanceOf(CurlPost::class, $restored);
+        $this->assertSame('RESPONSEBODY', $restored->submit(new RequestParameters('secret', 'response')));
+
+        $this->assertSame(ReCaptcha::SITE_VERIFY_URL, CurlPostGlobalState::$initUrl);
+        $this->assertIsArray(CurlPostGlobalState::$setoptArrayOptions);
+        $this->assertSame(60, CurlPostGlobalState::$setoptArrayOptions[CURLOPT_TIMEOUT]);
+    }
+
     public function testNegativeTimeoutReturnsError(): void
     {
         $pc = new CurlPost(null, -1);

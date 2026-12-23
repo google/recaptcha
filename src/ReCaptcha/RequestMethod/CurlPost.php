@@ -59,7 +59,7 @@ class CurlPost implements RequestMethod
     /**
      * Timeout (in seconds) for the cURL request.
      */
-    private int $timeout;
+    private int $timeout = 60;
 
     /**
      * Lazily initialized cURL handle reused across requests.
