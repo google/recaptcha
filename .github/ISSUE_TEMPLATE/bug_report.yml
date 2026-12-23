@@ -15,7 +15,7 @@ body:
     attributes:
       label: google/recaptcha version
       description: Which `2.x` version of `google/recaptcha` are you using?
-      placeholder: "2.3.0"
+      placeholder: "2.4.0"
     validations:
       required: true
 
