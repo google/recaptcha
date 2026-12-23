@@ -73,6 +73,47 @@ The classes in the project are structured according to the
 [PSR-4](https://www.php-fig.org/psr/psr-4/) standard, so you can also use your
 own autoloader or require the needed files directly in your code.
 
+## Upgrading from 1.x
+
+The `1.x` series is end-of-life and no longer receives active updates. Active
+development is on `2.x` (PHP `>=8.4`).
+
+**Applications on PHP `>=8.4` (`1.3.x` - `1.5.x`):** Upgrading is typically
+drop-in (use `^2.4` to require the latest minor release):
+
+```sh
+composer require google/recaptcha "^2.0"
+```
+
+**Libraries and framework bundles supporting PHP `8.0` to `8.3` alongside
+`8.4+`:** Standard `ReCaptcha::verify()` usage is source-compatible across
+`1.3+` and `2.x`. Widen your `composer.json` constraint so Composer installs
+`2.x` on PHP `8.4+` while keeping `1.3.x` on older PHP versions:
+
+```json
+"require": {
+    "google/recaptcha": "^1.3 || ^2.0"
+}
+```
+
+**Breaking changes between `1.x` and `2.x`:**
+
+- Requires PHP `>=8.4` (raised from `>=8.0` in `1.4.0`) with
+  `declare(strict_types=1)` and strict parameter and return types. Custom
+  `RequestMethod` implementations must declare
+  `submit(RequestParameters $params): string`, and
+  `ReCaptcha::verify(string $response, ...)` rejects `null` (coalesce nullable
+  inputs such as `$_POST[...] ?? ''`).
+- `Response` and `RequestParameters` are `readonly` classes (`Response` cannot
+  be mocked with PHPUnit's `createMock()`; instantiate `new Response(...)`
+  directly or mock `RequestMethod`).
+- Internal `RequestMethod\Curl` and `RequestMethod\Socket` wrapper classes were
+  removed (`CurlPost` and `SocketPost` constructors now take
+  `(?string $siteVerifyUrl = null, int $timeout = 60)`).
+- When upgrading from `1.3.x` or earlier, `ReCaptcha::__construct()` defaults
+  to `CurlPost` when `ext-curl` is available (changed from `Post` in `1.4.2`;
+  see [Alternate request methods](#alternate-request-methods)).
+
 ## Usage
 
 Manage your reCAPTCHA v2 or v3 keys in the [Google Cloud
