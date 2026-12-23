@@ -82,7 +82,7 @@ if ('' === $siteKey || '' === $secret) {
     <p>This allows a single base <kbd>ReCaptcha</kbd> service in a dependency injection container or persistent worker runtime to safely derive multiple route-specific verifiers without leaking state:</p>
     <pre>$baseRecaptcha = new ReCaptcha($secret)
     -&gt;withExpectedHostname('example.com')
-    -&gt;withChallengeTimeout(120);
+    -&gt;withChallengeTimeout(60);
 
 $strictVerifier   = $baseRecaptcha-&gt;withExpectedAction('examples/v3strict')-&gt;withScoreThreshold(0.99);
 $standardVerifier = $baseRecaptcha-&gt;withExpectedAction('examples/v3immutable')-&gt;withScoreThreshold(0.5);</pre>

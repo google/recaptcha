@@ -47,7 +47,7 @@ function recaptchaExampleExpectedHostname(): string
         $parsed = [];
         foreach (explode(',', $configured) as $entry) {
             $candidate = strtolower(trim($entry));
-            if ('' !== $candidate && 1 === preg_match('/^[a-z0-9.-]+$/', $candidate)) {
+            if ('' !== $candidate && 1 === preg_match('/^[a-z0-9.-]+$/D', $candidate)) {
                 $parsed[] = $candidate;
             }
         }
@@ -66,7 +66,7 @@ function recaptchaExampleExpectedHostname(): string
     $trimmed = trim($rawHost);
     if ('' !== $trimmed && !str_contains($trimmed, '@')) {
         $host = preg_replace('/:\d+$/', '', $trimmed);
-        if (is_string($host) && 1 === preg_match('/^[A-Za-z0-9.-]+$/', $host)) {
+        if (is_string($host) && 1 === preg_match('/^[A-Za-z0-9.-]+$/D', $host)) {
             foreach ($allowedHostnames as $allowed) {
                 if (0 === strcasecmp($allowed, $host)) {
                     return $allowed;

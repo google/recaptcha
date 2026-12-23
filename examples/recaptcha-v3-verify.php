@@ -79,7 +79,7 @@ if ('' === trim($siteKey) || '' === trim($secret)) {
 // from trusted configuration, and hardcode (or allowlist) the expected action server-side.
 $baseRecaptcha = new ReCaptcha($secret)
     ->withExpectedHostname(recaptchaExampleExpectedHostname())
-    ->withChallengeTimeout(120)
+    ->withChallengeTimeout(60)
 ;
 
 $allowedActions = [

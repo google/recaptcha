@@ -78,7 +78,7 @@ if ('' === $siteKey || '' === $secret) {
     <p>If you do not have keys already then visit <kbd><a href="https://console.cloud.google.com/security/recaptcha">https://console.cloud.google.com/security/recaptcha</a></kbd> to manage your keys and retrieve a legacy secret key for <kbd>siteverify</kbd>. Edit this file or <kbd>config.php</kbd> and set the respective keys in <kbd>$siteKey</kbd> and <kbd>$secret</kbd>. Reload the page after this.</p>
     <?php
 } else {
-    // Add the g-recaptcha tag to the form you want to include the reCAPTCHA element
+    // Load api.js with your site key and call grecaptcha.execute() to request a v3 token
     ?>
     <p>The reCAPTCHA v3 API provides a confidence score for each request.</p>
     <p><strong>NOTE:</strong>This is a sample implementation, the score returned here is not a reflection on your Google account or type of traffic. In production, refer to the distribution of scores shown in <a href="https://console.cloud.google.com/security/recaptcha" target="_blank">Google Cloud Console</a> and adjust your own threshold accordingly. <strong>Do not raise issues regarding the score you see here.</strong></p>

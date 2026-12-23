@@ -178,9 +178,12 @@ Library-generated error code constants are defined on `ReCaptcha` (for example
 
 - **Over-quota fail-open (v3 / Essentials):** On keys without billing enabled,
   exceeding the 10,000 assessments/month free tier causes `siteverify` to fail
-  open with `success: true`, a static score of `0.9`, and an over-quota notice
-  in `getErrorCodes()`. Monitor quota usage in Google Cloud Console and inspect
-  `getErrorCodes()` if you need to detect over-quota responses.
+  open with `"success": true`, a static `"score": 0.9`, and an over-quota entry
+  in the JSON `"error-codes"` field. In `v2.3.0`, `Response::fromJson()`
+  discards `"error-codes"` when `"success"` is `true` (preserving them in
+  `getErrorCodes()` is tracked in
+  [#659](https://github.com/google/recaptcha/issues/659)), so monitor quota
+  usage in Google Cloud Console.
 - **Local development and test keys:** Register `localhost` on your key for
   local testing (or configure an allowlist in development). Official v2 test
   keys return `hostname: testkey.google.com`.
