@@ -6,44 +6,50 @@ on:
   pull_request:
     branches: [ "main" ]
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   build:
-
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
     strategy:
       matrix:
         php: ['8.4', '8.5']
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
 
     - name: Setup PHP
       uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
       with:
         php-version: ${{ matrix.php }}
-        extensions: dom, curl, libxml, mbstring, tokenizer, xml, xmlwriter
+        extensions: dom, curl, libxml, mbstring, openssl, tokenizer, xml, xmlwriter
         coverage: xdebug
 
     - name: Validate composer.json and composer.lock
       run: composer validate --strict
 
-    - name: Cache Composer packages
+    - name: Get Composer cache directory
       id: composer-cache
+      run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+    - name: Cache Composer download archives
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: vendor
-        key: ${{ runner.os }}-php-${{ matrix.php }}-${{ hashFiles('**/composer.lock') }}
+        path: ${{ steps.composer-cache.outputs.dir }}
+        key: ${{ runner.os }}-composer-${{ hashFiles('composer.lock') }}
         restore-keys: |
-          ${{ runner.os }}-php-${{ matrix.php }}-
+          ${{ runner.os }}-composer-
 
     - name: Install dependencies
-      run: composer install --prefer-dist --no-progress
+      run: composer install --prefer-dist --no-progress --no-interaction --no-scripts
 
     - name: Run security audit
-      run: composer audit
+      run: composer audit --locked
 
     - name: Run linting
       run: composer run-script lint
@@ -53,6 +59,37 @@ jobs:
 
     - name: Run test suite
       run: composer run-script test
+
+    - name: Enforce 100% code coverage
+      run: |
+        php -r '
+          $file = "build/logs/clover.xml";
+          if (!is_file($file)) {
+              fwrite(STDERR, "Missing coverage report: {$file}\n");
+              exit(1);
+          }
+          $doc = new DOMDocument();
+          if (!$doc->load($file)) {
+              fwrite(STDERR, "Failed to parse {$file}\n");
+              exit(1);
+          }
+          $xpath = new DOMXPath($doc);
+          $nodes = $xpath->query("/coverage/project/metrics");
+          $metrics = $nodes !== false ? $nodes->item(0) : null;
+          if (!$metrics instanceof DOMElement) {
+              fwrite(STDERR, "Missing project metrics in {$file}\n");
+              exit(1);
+          }
+          $statements = (int) $metrics->getAttribute("statements");
+          $coveredStatements = (int) $metrics->getAttribute("coveredstatements");
+          $methods = (int) $metrics->getAttribute("methods");
+          $coveredMethods = (int) $metrics->getAttribute("coveredmethods");
+          echo "Coverage: statements {$coveredStatements}/{$statements}, methods {$coveredMethods}/{$methods}\n";
+          if ($statements === 0 || $methods === 0 || $coveredStatements !== $statements || $coveredMethods !== $methods) {
+              fwrite(STDERR, "Coverage check failed: expected 100% statement and method coverage.\n");
+              exit(1);
+          }
+        '
 
     - name: Upload to Coveralls
       uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
@@ -65,6 +102,9 @@ jobs:
   backward-compatibility:
     name: Backward compatibility check
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -72,28 +112,33 @@ jobs:
         # The check compares the PR against the last release tag, so it needs
         # the full history rather than a shallow clone.
         fetch-depth: 0
+        persist-credentials: false
 
     - name: Setup PHP
       uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
       with:
         php-version: '8.4'
 
-    # Installed into its own directory at run time rather than through a
-    # docker action or this project's dev dependencies, so the check always
-    # runs with current releases and its dependencies stay out of the
-    # library's own dependency resolution.
+    # Installed into $RUNNER_TEMP at run time rather than through a docker
+    # action or this project's dev dependencies, so the check stays out of both
+    # the repository checkout and the library's own dependency resolution.
     - name: Install roave/backward-compatibility-check
       run: |
-        mkdir bc-check
-        cd bc-check
-        composer require --no-interaction "roave/backward-compatibility-check:^8.27"
+        mkdir -p "$RUNNER_TEMP/bc-check"
+        cd "$RUNNER_TEMP/bc-check"
+        composer require --no-interaction --no-scripts "roave/backward-compatibility-check:^8.27"
+        composer audit --locked
 
     - name: Check for BC breaks since the last release
-      run: bc-check/vendor/bin/roave-backward-compatibility-check --format=github-actions
+      run: |
+        "$RUNNER_TEMP/bc-check/vendor/bin/roave-backward-compatibility-check" --format=github-actions
 
   finish:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
     steps:
     - name: Coveralls Finished
       uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
@@ -103,16 +148,31 @@ jobs:
   deploy-demo:
     name: Deploy demo
     needs: [build, backward-compatibility]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.repository == 'google/recaptcha' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
     - name: Trigger Cloud Build deployment
       env:
         WEBHOOK_URL: ${{ secrets.CLOUD_BUILD_DEPLOY_WEBHOOK_URL }}
       run: |
-        if [ -n "$WEBHOOK_URL" ]; then
-          curl --fail --silent --show-error -X POST \
-            -H "Content-Type: application/json" \
-            -d "{\"sha\":\"${{ github.sha }}\"}" \
-            "$WEBHOOK_URL"
+        if [ -z "$WEBHOOK_URL" ]; then
+          echo "::error::CLOUD_BUILD_DEPLOY_WEBHOOK_URL secret is not configured."
+          exit 1
         fi
+        status=$(curl --silent --max-time 30 -o /dev/null -w '%{http_code}' -X POST \
+          -H "Content-Type: application/json" \
+          -d "{\"sha\":\"${GITHUB_SHA}\"}" \
+          "$WEBHOOK_URL") || curl_exit=$?
+        curl_exit=${curl_exit:-0}
+        if [ "$curl_exit" -ne 0 ]; then
+          echo "::error::Cloud Build webhook request failed (curl exit code ${curl_exit})."
+          exit "$curl_exit"
+        fi
+        case "$status" in
+          2[0-9][0-9]) ;;
+          *)
+            echo "::error::Cloud Build webhook returned HTTP ${status}."
+            exit 1
+            ;;
+        esac

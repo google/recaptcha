@@ -1,13 +1,14 @@
 {
     "name": "google/recaptcha",
-    "description": "Client library for reCAPTCHA, a free service that protects websites from spam and abuse.",
+    "description": "Client library for the Google reCAPTCHA siteverify API.",
     "type": "library",
     "keywords": ["recaptcha", "captcha", "spam", "abuse"],
     "homepage": "https://www.google.com/recaptcha/",
     "license": "BSD-3-Clause",
     "support": {
-        "forum": "https://groups.google.com/forum/#!forum/recaptcha",
-        "source": "https://github.com/google/recaptcha"
+        "issues": "https://github.com/google/recaptcha/issues",
+        "source": "https://github.com/google/recaptcha",
+        "docs": "https://developers.google.com/recaptcha/"
     },
     "require": {
         "php": ">=8.4"
@@ -46,9 +47,13 @@
             "@putenv XDEBUG_MODE=coverage",
             "vendor/bin/phpunit"
         ],
-        "serve-examples": "@php -S localhost:8080 -t examples"
+        "serve-examples": [
+            "Composer\\Config::disableProcessTimeout",
+            "@php -S localhost:8080 -t examples"
+        ]
     },
     "config": {
-        "process-timeout": 0
+        "allow-plugins": {},
+        "sort-packages": true
     }
 }

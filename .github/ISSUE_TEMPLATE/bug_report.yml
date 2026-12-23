@@ -1,0 +1,86 @@
+name: Bug report
+description: Report a bug in the google/recaptcha PHP client library
+labels: ["bug", "php"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This repository supports the `2.x` PHP client library (`PHP >= 8.4`) for the standard Google reCAPTCHA `siteverify` API.
+        If you are using Google Cloud reCAPTCHA Enterprise, use [`google/cloud-recaptcha-enterprise`](https://github.com/googleapis/google-cloud-php-recaptcha-enterprise) instead.
+
+        **Security reminder:** Never include real reCAPTCHA secret keys in your report, code snippets, or logs.
+
+  - type: input
+    id: library-version
+    attributes:
+      label: google/recaptcha version
+      description: Which `2.x` version of `google/recaptcha` are you using?
+      placeholder: "2.3.0"
+    validations:
+      required: true
+
+  - type: input
+    id: php-version
+    attributes:
+      label: PHP version
+      description: Output of `php -v`. This library requires PHP `>=8.4`.
+      placeholder: "8.4.5"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: transport
+    attributes:
+      label: Request transport
+      description: Which `RequestMethod` transport is in use?
+      options:
+        - CurlPost (default when ext-curl is enabled)
+        - Post (file_get_contents stream context)
+        - SocketPost (fsockopen TLS socket)
+        - Custom RequestMethod implementation
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: extensions
+    attributes:
+      label: PHP extensions enabled
+      description: Select the relevant extensions available in your PHP runtime.
+      options:
+        - label: ext-curl
+        - label: ext-openssl
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug and what you expected to happen instead. Include any error codes returned by `Response::getErrorCodes()`.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Provide clear steps and a minimal example to reproduce the issue. Redact any secret keys before posting.
+      placeholder: |
+        1. Instantiate `ReCaptcha` with ...
+        2. Call `verify(...)` with ...
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: code
+    attributes:
+      label: Minimal code sample (optional)
+      description: Paste a minimal snippet with placeholder keys (for example `'YOUR_SECRET_KEY'`).
+      render: php
+
+  - type: checkboxes
+    id: secret-check
+    attributes:
+      label: Secret key check
+      options:
+        - label: I have removed or redacted any reCAPTCHA secret keys from this report.
+          required: true

@@ -6,12 +6,9 @@
          colors="true"
          executionOrder="defects"
          resolveDependencies="true"
-         failOnDeprecation="true"
-         failOnEmptyTestSuite="true"
-         failOnNotice="true"
-         failOnPhpunitDeprecation="true"
-         failOnRisky="true"
-         failOnWarning="true"
+         failOnAllIssues="true"
+         displayDetailsOnAllIssues="true"
+         requireCoverageMetadata="true"
          beStrictAboutCoverageMetadata="true"
          beStrictAboutOutputDuringTests="true">
   <coverage>
@@ -24,7 +21,6 @@
       <directory>tests/ReCaptcha/</directory>
     </testsuite>
   </testsuites>
-  <logging/>
   <source>
     <include>
       <directory suffix=".php">src/ReCaptcha/</directory>

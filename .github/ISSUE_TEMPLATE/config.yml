@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: reCAPTCHA Enterprise (Google Cloud)
+    url: https://github.com/googleapis/google-cloud-php-recaptcha-enterprise
+    about: Use the google/cloud-recaptcha-enterprise PHP SDK for Google Cloud reCAPTCHA Enterprise.
+  - name: Google reCAPTCHA Documentation
+    url: https://developers.google.com/recaptcha/
+    about: Official documentation for configuring reCAPTCHA keys, widgets, and the siteverify API.
