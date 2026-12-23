@@ -59,7 +59,7 @@ class CurlPost implements RequestMethod
     /**
      * Timeout (in seconds) for the cURL request.
      */
-    private int $timeout;
+    private int $timeout = 60;
 
     /**
      * Lazily initialized cURL handle reused across requests.
@@ -84,6 +84,19 @@ class CurlPost implements RequestMethod
     public function __clone(): void
     {
         $this->handle = null;
+    }
+
+    /**
+     * Leave the cURL handle out when serializing, as PHP cannot serialize one. The next request opens a new handle.
+     *
+     * @return array<mixed>
+     */
+    public function __serialize(): array
+    {
+        $vars = get_mangled_object_vars($this);
+        $vars["\0".self::class."\0handle"] = null;
+
+        return $vars;
     }
 
     /**

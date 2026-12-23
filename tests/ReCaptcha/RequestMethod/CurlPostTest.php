@@ -40,6 +40,7 @@ declare(strict_types=1);
 namespace ReCaptcha\RequestMethod;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use ReCaptcha\ReCaptcha;
@@ -53,6 +54,11 @@ class CurlPostGlobalState
     public static ?string $initUrl = null;
     public static int $initCount = 0;
     public static bool $initFails = false;
+
+    /**
+     * Hand out a genuine CurlHandle, which PHP refuses to serialize, instead of a stand-in object.
+     */
+    public static bool $initReturnsRealHandle = false;
     public static int $httpCode = 200;
 
     /**
@@ -71,7 +77,11 @@ function curl_init(?string $url = null): false|object
     ++CurlPostGlobalState::$initCount;
     CurlPostGlobalState::$initUrl = $url;
 
-    return CurlPostGlobalState::$initFails ? false : new \stdClass();
+    if (CurlPostGlobalState::$initFails) {
+        return false;
+    }
+
+    return CurlPostGlobalState::$initReturnsRealHandle ? \curl_init() : new \stdClass();
 }
 
 /**
@@ -103,6 +113,29 @@ function curl_getinfo(object $ch, ?int $option = null): mixed
 }
 
 /**
+ * A subclass with private state of its own, one property sharing a name with a private property of CurlPost.
+ */
+class CurlPostWithOwnState extends CurlPost
+{
+    private int $timeout = 99;
+
+    public function __construct(private string $label)
+    {
+        parent::__construct('https://over.ride/some/path', 10);
+    }
+
+    public function getLabel(): string
+    {
+        return $this->label;
+    }
+
+    public function getOwnTimeout(): int
+    {
+        return $this->timeout;
+    }
+}
+
+/**
  * @internal
  */
 #[CoversClass(CurlPost::class)]
@@ -114,6 +147,7 @@ class CurlPostTest extends TestCase
         CurlPostGlobalState::$initUrl = null;
         CurlPostGlobalState::$initCount = 0;
         CurlPostGlobalState::$initFails = false;
+        CurlPostGlobalState::$initReturnsRealHandle = false;
         CurlPostGlobalState::$httpCode = 200;
         CurlPostGlobalState::$setoptArrayOptions = null;
         CurlPostGlobalState::$execResponse = 'RESPONSEBODY';
@@ -152,6 +186,67 @@ class CurlPostTest extends TestCase
         $cloned = clone $pc;
         $this->assertSame('RESPONSEBODY', $cloned->submit(new RequestParameters('secret', 'response2')));
         $this->assertSame(2, CurlPostGlobalState::$initCount);
+    }
+
+    #[RequiresPhpExtension('curl')]
+    public function testSerializingAfterARequestLeavesTheHandleOut(): void
+    {
+        CurlPostGlobalState::$initReturnsRealHandle = true;
+
+        $pc = new CurlPost('https://over.ride/some/path', 10);
+        $this->assertSame('RESPONSEBODY', $pc->submit(new RequestParameters('secret', 'response1')));
+
+        $restored = unserialize(serialize($pc));
+        $this->assertInstanceOf(CurlPost::class, $restored);
+
+        $this->assertSame('RESPONSEBODY', $pc->submit(new RequestParameters('secret', 'response2')));
+        $this->assertSame(1, CurlPostGlobalState::$initCount);
+
+        CurlPostGlobalState::$initUrl = null;
+        CurlPostGlobalState::$setoptArrayOptions = null;
+        $this->assertSame('RESPONSEBODY', $restored->submit(new RequestParameters('secret', 'response3')));
+
+        $this->assertSame(2, CurlPostGlobalState::$initCount);
+        $this->assertSame('https://over.ride/some/path', CurlPostGlobalState::$initUrl);
+        $this->assertIsArray(CurlPostGlobalState::$setoptArrayOptions);
+        $this->assertSame(10, CurlPostGlobalState::$setoptArrayOptions[CURLOPT_TIMEOUT]);
+    }
+
+    #[RequiresPhpExtension('curl')]
+    public function testSerializingASubclassKeepsItsPrivateProperties(): void
+    {
+        CurlPostGlobalState::$initReturnsRealHandle = true;
+
+        $pc = new CurlPostWithOwnState('label');
+        $this->assertSame('RESPONSEBODY', $pc->submit(new RequestParameters('secret', 'response1')));
+
+        $restored = unserialize(serialize($pc));
+        $this->assertInstanceOf(CurlPostWithOwnState::class, $restored);
+        $this->assertSame('label', $restored->getLabel());
+        $this->assertSame(99, $restored->getOwnTimeout());
+
+        CurlPostGlobalState::$initUrl = null;
+        CurlPostGlobalState::$setoptArrayOptions = null;
+        $this->assertSame('RESPONSEBODY', $restored->submit(new RequestParameters('secret', 'response2')));
+
+        $this->assertSame(2, CurlPostGlobalState::$initCount);
+        $this->assertSame('https://over.ride/some/path', CurlPostGlobalState::$initUrl);
+        $this->assertIsArray(CurlPostGlobalState::$setoptArrayOptions);
+        $this->assertSame(10, CurlPostGlobalState::$setoptArrayOptions[CURLOPT_TIMEOUT]);
+    }
+
+    public function testUnserializingAClientStoredBy200UsesTheDefaultTimeout(): void
+    {
+        // What serialize(new CurlPost()) produced on 2.0.0, where the class had no timeout property yet.
+        $stored = "O:32:\"ReCaptcha\\RequestMethod\\CurlPost\":1:{s:47:\"\0ReCaptcha\\RequestMethod\\CurlPost\0siteVerifyUrl\";s:47:\"https://www.google.com/recaptcha/api/siteverify\";}";
+
+        $restored = unserialize($stored);
+        $this->assertInstanceOf(CurlPost::class, $restored);
+        $this->assertSame('RESPONSEBODY', $restored->submit(new RequestParameters('secret', 'response')));
+
+        $this->assertSame(ReCaptcha::SITE_VERIFY_URL, CurlPostGlobalState::$initUrl);
+        $this->assertIsArray(CurlPostGlobalState::$setoptArrayOptions);
+        $this->assertSame(60, CurlPostGlobalState::$setoptArrayOptions[CURLOPT_TIMEOUT]);
     }
 
     public function testNegativeTimeoutReturnsError(): void
