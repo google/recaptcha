@@ -73,6 +73,40 @@ The classes in the project are structured according to the
 [PSR-4](https://www.php-fig.org/psr/psr-4/) standard, so you can also use your
 own autoloader or require the needed files directly in your code.
 
+## Upgrading from 1.x
+
+The `1.x` series is end-of-life (maintenance and security fixes only). Active
+development is on `2.x` (PHP `>= 8.4`).
+
+**Applications on PHP `>= 8.4` (`1.4.x` / `1.5.x`):** Upgrading is typically
+drop-in:
+
+```sh
+composer require google/recaptcha:^2.4
+```
+
+**Libraries and framework bundles supporting PHP `8.0` to `8.3` alongside
+`8.4+`:** Standard `ReCaptcha::verify()` usage is source-compatible across
+`1.3+` and `2.x`. Widen your `composer.json` constraint so Composer installs
+`2.x` on PHP `8.4+` while keeping `1.3.x` on older PHP versions:
+
+```json
+"require": {
+    "google/recaptcha": "^1.3 || ^2.0"
+}
+```
+
+**Breaking changes between `1.x` and `2.x`:**
+
+- Requires PHP `>= 8.4` with `declare(strict_types=1)` and strict parameter and
+  return types.
+- `Response` and `RequestParameters` are `readonly` classes.
+- Internal `RequestMethod\Curl` and `RequestMethod\Socket` wrapper classes were
+  removed (`CurlPost` and `SocketPost` constructors now take
+  `(?string $siteVerifyUrl = null, int $timeout = 60)`).
+- `ReCaptcha::verify()` defaults to `CurlPost` when `ext-curl` is available
+  (falling back to `Post` otherwise).
+
 ## Usage
 
 Manage your reCAPTCHA v2 or v3 keys in the [Google Cloud
