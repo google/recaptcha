@@ -443,7 +443,7 @@ class ReCaptcha
      */
     private static function parseChallengeTimestamp(string $challengeTs): ?int
     {
-        foreach ([\DateTimeInterface::ATOM, \DateTimeInterface::RFC3339_EXTENDED] as $format) {
+        foreach ([\DateTimeInterface::ATOM, 'Y-m-d\TH:i:s.uP'] as $format) {
             $parsed = \DateTimeImmutable::createFromFormat($format, $challengeTs);
             if (false !== $parsed && false === \DateTimeImmutable::getLastErrors()) {
                 return $parsed->getTimestamp();

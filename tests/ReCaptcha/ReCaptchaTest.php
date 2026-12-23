@@ -414,6 +414,11 @@ class ReCaptchaTest extends TestCase
         $methodWithFraction = $this->getMockRequestMethod('{"success": true, "challenge_ts": "'.$fractionalTs.'"}');
         $responseWithFraction = new ReCaptcha('secret', $methodWithFraction)->setChallengeTimeout(1000)->verify('response');
         $this->assertTrue($responseWithFraction->isSuccess());
+
+        $microsecondTs = gmdate('Y-m-d\TH:i:s', time()).'.123456Z';
+        $methodWithMicroseconds = $this->getMockRequestMethod('{"success": true, "challenge_ts": "'.$microsecondTs.'"}');
+        $responseWithMicroseconds = new ReCaptcha('secret', $methodWithMicroseconds)->setChallengeTimeout(1000)->verify('response');
+        $this->assertTrue($responseWithMicroseconds->isSuccess());
     }
 
     public function testVerifyOverTimeout(): void

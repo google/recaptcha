@@ -420,6 +420,23 @@ class SocketPostTest extends TestCase
         $this->assertTrue(SocketPostGlobalState::$fcloseCalled);
     }
 
+    public function testSubmitWithIpv6Host(): void
+    {
+        SocketPostGlobalState::$streamResponses = [
+            "HTTP/1.0 200 OK\r\n",
+            "\r\n",
+            'RESPONSEBODY',
+        ];
+
+        $sp = new SocketPost('https://[::1]/recaptcha/api/siteverify');
+        $response = $sp->submit(new RequestParameters('secret', 'response'));
+
+        $this->assertSame('tls://[::1]:443', SocketPostGlobalState::$socketAddress);
+        $this->assertStringContainsString("Host: [::1]\r\n", SocketPostGlobalState::$fwriteData);
+        $this->assertSame('RESPONSEBODY', $response);
+        $this->assertTrue(SocketPostGlobalState::$fcloseCalled);
+    }
+
     #[DataProvider('invalidUrlProvider')]
     public function testInvalidUrlReturnsError(string $url): void
     {

@@ -60,7 +60,7 @@ class SocketPost implements RequestMethod
     /**
      * Timeout (in seconds) for the socket connection and stream read.
      */
-    private readonly int $timeout;
+    private int $timeout;
 
     /**
      * Only needed if you want to override the defaults.
