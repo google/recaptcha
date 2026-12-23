@@ -47,64 +47,21 @@ use ReCaptcha\ReCaptcha;
 use ReCaptcha\RequestParameters;
 
 /**
- * Global state for mocking socket functions.
+ * Mock stream_socket_client in the ReCaptcha\RequestMethod namespace.
  */
-class SocketPostGlobalState
+function stream_socket_client(string $address, int &$errno = 0, string &$errstr = '', ?float $timeout = null, int $flags = STREAM_CLIENT_CONNECT, mixed $context = null): false|\stdClass
 {
-    public static ?string $fsockopenHostname = null;
-    public static ?int $fsockopenPort = null;
-    public static int $fsockopenErrno = 0;
-    public static string $fsockopenErrstr = '';
-    public static bool $fsockopenSuccess = true;
-    public static string $fwriteData = '';
-    public static ?int $fwriteChunkSize = null;
-    public static bool $fwriteFails = false;
-
-    /**
-     * @var array<int, false|string>
-     */
-    public static array $fgetsResponses = [];
-    public static bool $fcloseCalled = false;
-    public static bool $streamSetTimeoutSuccess = true;
-    public static ?float $fsockopenTimeout = null;
-    public static ?int $streamTimeoutSeconds = null;
-
-    /**
-     * Name of the mocked function that should raise a warning, as the real one does on failure.
-     */
-    public static ?string $warningFrom = null;
-
-    /**
-     * Name of the mocked function that should raise a deprecation, which is not a level the transport handles.
-     */
-    public static ?string $deprecationFrom = null;
-
-    public static function warn(string $function): void
-    {
-        if ($function === self::$warningFrom) {
-            // Raises a genuine E_WARNING, as the real function does on failure.
-            fopen('php://invalid', 'r');
-        }
-
-        if ($function === self::$deprecationFrom) {
-            trigger_error($function.'(): something is deprecated', E_USER_DEPRECATED);
-        }
+    SocketPostGlobalState::$socketAddress = $address;
+    SocketPostGlobalState::$socketTimeout = $timeout;
+    SocketPostGlobalState::$socketFlags = $flags;
+    if (is_resource($context)) {
+        SocketPostGlobalState::$socketContextOptions = stream_context_get_options($context);
     }
-}
+    SocketPostGlobalState::warn('stream_socket_client');
+    $errno = SocketPostGlobalState::$socketErrno;
+    $errstr = SocketPostGlobalState::$socketErrstr;
 
-/**
- * Mock fsockopen in the ReCaptcha\RequestMethod namespace.
- */
-function fsockopen(string $hostname, int $port = -1, int &$errno = 0, string &$errstr = '', ?float $timeout = null): false|\stdClass
-{
-    SocketPostGlobalState::$fsockopenHostname = $hostname;
-    SocketPostGlobalState::$fsockopenPort = $port;
-    SocketPostGlobalState::$fsockopenTimeout = $timeout;
-    SocketPostGlobalState::warn('fsockopen');
-    $errno = SocketPostGlobalState::$fsockopenErrno;
-    $errstr = SocketPostGlobalState::$fsockopenErrstr;
-
-    return SocketPostGlobalState::$fsockopenSuccess ? new \stdClass() : false;
+    return SocketPostGlobalState::$socketConnectSuccess ? new \stdClass() : false;
 }
 
 /**
@@ -116,6 +73,10 @@ function fwrite(\stdClass $handle, string $string, ?int $length = null): false|i
 
     if (SocketPostGlobalState::$fwriteFails) {
         return false;
+    }
+
+    if (SocketPostGlobalState::$fwriteReturnsZero) {
+        return 0;
     }
 
     if (null !== SocketPostGlobalState::$fwriteChunkSize) {
@@ -135,21 +96,27 @@ function fwrite(\stdClass $handle, string $string, ?int $length = null): false|i
  */
 function stream_get_contents(\stdClass $handle, ?int $length = null, int $offset = -1): false|string
 {
+    SocketPostGlobalState::$streamGetContentsLength = $length;
     SocketPostGlobalState::warn('stream_get_contents');
 
-    if ([] === SocketPostGlobalState::$fgetsResponses) {
+    if ([] === SocketPostGlobalState::$streamResponses) {
         return false;
     }
 
-    $result = '';
-    foreach (SocketPostGlobalState::$fgetsResponses as $response) {
-        if (false !== $response) {
-            $result .= $response;
-        }
-    }
-    SocketPostGlobalState::$fgetsResponses = [];
+    $result = implode('', SocketPostGlobalState::$streamResponses);
+    SocketPostGlobalState::$streamResponses = [];
 
     return $result;
+}
+
+/**
+ * Mock stream_get_meta_data in the ReCaptcha\RequestMethod namespace.
+ *
+ * @return array{timed_out: bool}
+ */
+function stream_get_meta_data(\stdClass $handle): array
+{
+    return ['timed_out' => SocketPostGlobalState::$streamTimedOut];
 }
 
 /**
@@ -181,28 +148,19 @@ class SocketPostTest extends TestCase
 {
     protected function setUp(): void
     {
-        SocketPostGlobalState::$fsockopenHostname = null;
-        SocketPostGlobalState::$fsockopenPort = null;
-        SocketPostGlobalState::$fsockopenErrno = 0;
-        SocketPostGlobalState::$fsockopenErrstr = '';
-        SocketPostGlobalState::$fsockopenSuccess = true;
-        SocketPostGlobalState::$fwriteData = '';
-        SocketPostGlobalState::$fwriteChunkSize = null;
-        SocketPostGlobalState::$fwriteFails = false;
-        SocketPostGlobalState::$fgetsResponses = [];
-        SocketPostGlobalState::$fcloseCalled = false;
-        SocketPostGlobalState::$streamSetTimeoutSuccess = true;
-        SocketPostGlobalState::$fsockopenTimeout = null;
-        SocketPostGlobalState::$streamTimeoutSeconds = null;
-        SocketPostGlobalState::$warningFrom = null;
-        SocketPostGlobalState::$deprecationFrom = null;
+        SocketPostGlobalState::reset();
+    }
+
+    protected function tearDown(): void
+    {
+        SocketPostGlobalState::reset();
     }
 
     #[DataProvider('failureWarningProvider')]
     public function testFailureWarningDoesNotReachErrorHandler(string $function, bool $connects, bool $writeFails, string $expectedError): void
     {
         SocketPostGlobalState::$warningFrom = $function;
-        SocketPostGlobalState::$fsockopenSuccess = $connects;
+        SocketPostGlobalState::$socketConnectSuccess = $connects;
         SocketPostGlobalState::$fwriteFails = $writeFails;
 
         $reported = [];
@@ -229,7 +187,7 @@ class SocketPostTest extends TestCase
     public static function failureWarningProvider(): array
     {
         return [
-            'connect' => ['fsockopen', false, false, ReCaptcha::E_CONNECTION_FAILED],
+            'connect' => ['stream_socket_client', false, false, ReCaptcha::E_CONNECTION_FAILED],
             'write' => ['fwrite', true, true, ReCaptcha::E_CONNECTION_FAILED],
             'read' => ['stream_get_contents', true, false, ReCaptcha::E_BAD_RESPONSE],
         ];
@@ -238,7 +196,7 @@ class SocketPostTest extends TestCase
     public function testOtherErrorLevelsStillReachErrorHandler(): void
     {
         SocketPostGlobalState::$deprecationFrom = 'stream_get_contents';
-        SocketPostGlobalState::$fgetsResponses = [
+        SocketPostGlobalState::$streamResponses = [
             "HTTP/1.0 200 OK\r\n",
             "\r\n",
             'RESPONSEBODY',
@@ -259,11 +217,12 @@ class SocketPostTest extends TestCase
 
         $this->assertSame([[E_USER_DEPRECATED, 'stream_get_contents(): something is deprecated']], $reported);
         $this->assertSame('RESPONSEBODY', $response);
+        $this->assertTrue(SocketPostGlobalState::$fcloseCalled);
     }
 
     public function testSubmit(): void
     {
-        SocketPostGlobalState::$fgetsResponses = [
+        SocketPostGlobalState::$streamResponses = [
             "HTTP/1.0 200 OK\r\n",
             "Content-Type: application/json\r\n",
             "\r\n",
@@ -273,18 +232,40 @@ class SocketPostTest extends TestCase
         $sp = new SocketPost();
         $response = $sp->submit(new RequestParameters('secret', 'response'));
 
-        $this->assertEquals('ssl://www.google.com', SocketPostGlobalState::$fsockopenHostname);
-        $this->assertSame(60.0, SocketPostGlobalState::$fsockopenTimeout);
+        $this->assertSame('tls://www.google.com:443', SocketPostGlobalState::$socketAddress);
+        $this->assertSame(STREAM_CLIENT_CONNECT, SocketPostGlobalState::$socketFlags);
+        $this->assertSame(60.0, SocketPostGlobalState::$socketTimeout);
         $this->assertSame(60, SocketPostGlobalState::$streamTimeoutSeconds);
-        $this->assertStringContainsString('secret=secret', SocketPostGlobalState::$fwriteData);
-        $this->assertStringContainsString('response=response', SocketPostGlobalState::$fwriteData);
-        $this->assertEquals('RESPONSEBODY', $response);
+        $this->assertSame(65536, SocketPostGlobalState::$streamGetContentsLength);
+
+        $this->assertIsArray(SocketPostGlobalState::$socketContextOptions);
+        $this->assertArrayHasKey('ssl', SocketPostGlobalState::$socketContextOptions);
+        $this->assertSame(
+            [
+                'verify_peer' => true,
+                'verify_peer_name' => true,
+                'allow_self_signed' => false,
+                'SNI_enabled' => true,
+                'crypto_method' => STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT,
+            ],
+            SocketPostGlobalState::$socketContextOptions['ssl']
+        );
+
+        $expectedBody = 'secret=secret&response=response';
+        $expectedRequest = "POST /recaptcha/api/siteverify HTTP/1.0\r\n"
+            ."Host: www.google.com\r\n"
+            ."Content-Type: application/x-www-form-urlencoded\r\n"
+            .'Content-Length: '.strlen($expectedBody)."\r\n"
+            ."Connection: close\r\n\r\n"
+            .$expectedBody;
+        $this->assertSame($expectedRequest, SocketPostGlobalState::$fwriteData);
+        $this->assertSame('RESPONSEBODY', $response);
         $this->assertTrue(SocketPostGlobalState::$fcloseCalled);
     }
 
     public function testCustomTimeout(): void
     {
-        SocketPostGlobalState::$fgetsResponses = [
+        SocketPostGlobalState::$streamResponses = [
             "HTTP/1.0 200 OK\r\n",
             "Content-Type: application/json\r\n",
             "\r\n",
@@ -294,15 +275,15 @@ class SocketPostTest extends TestCase
         $sp = new SocketPost(null, 10);
         $response = $sp->submit(new RequestParameters('secret', 'response'));
 
-        $this->assertSame(10.0, SocketPostGlobalState::$fsockopenTimeout);
+        $this->assertSame(10.0, SocketPostGlobalState::$socketTimeout);
         $this->assertSame(10, SocketPostGlobalState::$streamTimeoutSeconds);
-        $this->assertEquals('RESPONSEBODY', $response);
+        $this->assertSame('RESPONSEBODY', $response);
         $this->assertTrue(SocketPostGlobalState::$fcloseCalled);
     }
 
     public function testOverrideSiteVerifyUrl(): void
     {
-        SocketPostGlobalState::$fgetsResponses = [
+        SocketPostGlobalState::$streamResponses = [
             "HTTP/1.0 200 OK\r\n",
             "Content-Type: application/json\r\n",
             "\r\n",
@@ -313,17 +294,51 @@ class SocketPostTest extends TestCase
         $sp = new SocketPost($url);
         $response = $sp->submit(new RequestParameters('secret', 'response'));
 
-        $this->assertEquals('ssl://custom.recaptcha.net', SocketPostGlobalState::$fsockopenHostname);
+        $this->assertSame('tls://custom.recaptcha.net:443', SocketPostGlobalState::$socketAddress);
         $this->assertStringContainsString('POST /recaptcha/api/siteverify HTTP/1.0', SocketPostGlobalState::$fwriteData);
         $this->assertStringContainsString('secret=secret', SocketPostGlobalState::$fwriteData);
         $this->assertStringContainsString('response=response', SocketPostGlobalState::$fwriteData);
-        $this->assertEquals('RESPONSEBODY', $response);
+        $this->assertSame('RESPONSEBODY', $response);
+        $this->assertTrue(SocketPostGlobalState::$fcloseCalled);
+    }
+
+    public function testPathlessHttpsUrlDefaultsPathToSlash(): void
+    {
+        SocketPostGlobalState::$streamResponses = [
+            "HTTP/1.0 200 OK\r\n",
+            "\r\n",
+            'RESPONSEBODY',
+        ];
+
+        $sp = new SocketPost('https://custom.recaptcha.net');
+        $response = $sp->submit(new RequestParameters('secret', 'response'));
+
+        $this->assertSame('tls://custom.recaptcha.net:443', SocketPostGlobalState::$socketAddress);
+        $this->assertStringStartsWith("POST / HTTP/1.0\r\n", SocketPostGlobalState::$fwriteData);
+        $this->assertSame('RESPONSEBODY', $response);
+        $this->assertTrue(SocketPostGlobalState::$fcloseCalled);
+    }
+
+    public function testPathlessHttpsUrlWithQueryStringDefaultsPathToSlash(): void
+    {
+        SocketPostGlobalState::$streamResponses = [
+            "HTTP/1.0 200 OK\r\n",
+            "\r\n",
+            'RESPONSEBODY',
+        ];
+
+        $sp = new SocketPost('https://custom.recaptcha.net?foo=bar');
+        $response = $sp->submit(new RequestParameters('secret', 'response'));
+
+        $this->assertSame('tls://custom.recaptcha.net:443', SocketPostGlobalState::$socketAddress);
+        $this->assertStringStartsWith("POST /?foo=bar HTTP/1.0\r\n", SocketPostGlobalState::$fwriteData);
+        $this->assertSame('RESPONSEBODY', $response);
         $this->assertTrue(SocketPostGlobalState::$fcloseCalled);
     }
 
     public function testSubmitReturnsResponseWhenHttp11(): void
     {
-        SocketPostGlobalState::$fgetsResponses = [
+        SocketPostGlobalState::$streamResponses = [
             "HTTP/1.1 200 OK\r\n",
             "Content-Type: application/json\r\n",
             "\r\n",
@@ -333,7 +348,7 @@ class SocketPostTest extends TestCase
         $sp = new SocketPost();
         $response = $sp->submit(new RequestParameters('secret', 'response'));
 
-        $this->assertEquals('RESPONSEBODY', $response);
+        $this->assertSame('RESPONSEBODY', $response);
         $this->assertTrue(SocketPostGlobalState::$fcloseCalled);
     }
 
@@ -343,25 +358,51 @@ class SocketPostTest extends TestCase
         $sp = new SocketPost();
         $response = $sp->submit(new RequestParameters('secret', 'response'));
 
-        $this->assertEquals('{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}', $response);
+        $this->assertSame('{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}', $response);
         $this->assertTrue(SocketPostGlobalState::$fcloseCalled);
     }
 
-    public function testConnectionFailureWithValidHandleReturnsError(): void
+    public function testReadTimeoutReturnsConnectionFailed(): void
     {
-        SocketPostGlobalState::$fsockopenSuccess = true;
-        SocketPostGlobalState::$fsockopenErrno = 1;
-        SocketPostGlobalState::$fsockopenErrstr = 'Connection refused';
+        SocketPostGlobalState::$streamTimedOut = true;
+        SocketPostGlobalState::$streamResponses = [
+            "HTTP/1.0 200 OK\r\n",
+        ];
+
         $sp = new SocketPost();
         $response = $sp->submit(new RequestParameters('secret', 'response'));
 
-        $this->assertEquals('{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}', $response);
+        $this->assertSame('{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}', $response);
+        $this->assertTrue(SocketPostGlobalState::$fcloseCalled);
+    }
+
+    public function testConnectionFailureWithNonZeroErrnoReturnsError(): void
+    {
+        SocketPostGlobalState::$socketConnectSuccess = true;
+        SocketPostGlobalState::$socketErrno = 1;
+        SocketPostGlobalState::$socketErrstr = '';
+        $sp = new SocketPost();
+        $response = $sp->submit(new RequestParameters('secret', 'response'));
+
+        $this->assertSame('{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}', $response);
+        $this->assertTrue(SocketPostGlobalState::$fcloseCalled);
+    }
+
+    public function testConnectionFailureWithNonEmptyErrstrReturnsError(): void
+    {
+        SocketPostGlobalState::$socketConnectSuccess = true;
+        SocketPostGlobalState::$socketErrno = 0;
+        SocketPostGlobalState::$socketErrstr = 'Connection refused';
+        $sp = new SocketPost();
+        $response = $sp->submit(new RequestParameters('secret', 'response'));
+
+        $this->assertSame('{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}', $response);
         $this->assertTrue(SocketPostGlobalState::$fcloseCalled);
     }
 
     public function testSubmitWithCustomPortAndQueryString(): void
     {
-        SocketPostGlobalState::$fgetsResponses = [
+        SocketPostGlobalState::$streamResponses = [
             "HTTP/1.1 200\r\n",
             "Content-Type: application/json\r\n",
             "\r\n",
@@ -371,8 +412,7 @@ class SocketPostTest extends TestCase
         $sp = new SocketPost('https://custom.recaptcha.net:8443/recaptcha/api/siteverify?foo=bar');
         $response = $sp->submit(new RequestParameters('secret', 'response'));
 
-        $this->assertSame('ssl://custom.recaptcha.net', SocketPostGlobalState::$fsockopenHostname);
-        $this->assertSame(8443, SocketPostGlobalState::$fsockopenPort);
+        $this->assertSame('tls://custom.recaptcha.net:8443', SocketPostGlobalState::$socketAddress);
         $this->assertStringContainsString('POST /recaptcha/api/siteverify?foo=bar HTTP/1.0', SocketPostGlobalState::$fwriteData);
         $this->assertStringContainsString("Host: custom.recaptcha.net:8443\r\n", SocketPostGlobalState::$fwriteData);
         $this->assertStringEndsWith('secret=secret&response=response', SocketPostGlobalState::$fwriteData);
@@ -380,44 +420,78 @@ class SocketPostTest extends TestCase
         $this->assertTrue(SocketPostGlobalState::$fcloseCalled);
     }
 
-    public function testNonHttpsUrlReturnsError(): void
+    #[DataProvider('invalidUrlProvider')]
+    public function testInvalidUrlReturnsError(string $url): void
     {
-        $sp = new SocketPost('http://www.google.com/recaptcha/api/siteverify');
+        $sp = new SocketPost($url);
         $response = $sp->submit(new RequestParameters('secret', 'response'));
 
         $this->assertSame('{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}', $response);
+        $this->assertNull(SocketPostGlobalState::$socketAddress);
+        $this->assertFalse(SocketPostGlobalState::$fcloseCalled);
     }
 
-    public function testUrlWithCrlfReturnsError(): void
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function invalidUrlProvider(): array
     {
-        $sp = new SocketPost("https://example.com/path\r\nInjected: 1");
+        return [
+            'non-https' => ['http://www.google.com/recaptcha/api/siteverify'],
+            'malformed' => ['invalid_url'],
+            'crlf' => ["https://example.com/path\r\nInjected: 1"],
+            'nul' => ["https://example.com/path\0"],
+            'space' => ['https://example.com/path with space'],
+            'tab' => ["https://example.com/path\tfoo"],
+            'del' => ["https://example.com/path\x7f"],
+            'user' => ['https://user@example.com/path'],
+            'user and pass' => ['https://user:pass@example.com/path'],
+            'pass only' => ['https://:pass@example.com/path'],
+            'port zero' => ['https://example.com:0/path'],
+            'port too high' => ['https://example.com:65536/path'],
+        ];
+    }
+
+    #[DataProvider('nonPositiveTimeoutProvider')]
+    public function testNonPositiveTimeoutReturnsError(int $timeout): void
+    {
+        $sp = new SocketPost(null, $timeout);
         $response = $sp->submit(new RequestParameters('secret', 'response'));
 
         $this->assertSame('{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}', $response);
+        $this->assertNull(SocketPostGlobalState::$socketAddress);
+        $this->assertFalse(SocketPostGlobalState::$fcloseCalled);
     }
 
-    public function testNegativeTimeoutReturnsError(): void
+    /**
+     * @return array<string, array{int}>
+     */
+    public static function nonPositiveTimeoutProvider(): array
     {
-        $sp = new SocketPost(null, -1);
-        $response = $sp->submit(new RequestParameters('secret', 'response'));
-
-        $this->assertSame('{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}', $response);
+        return [
+            'negative' => [-1],
+            'zero' => [0],
+        ];
     }
 
-    public function testUrlFailureReturnsError(): void
+    public function testMalformedResponseReturnsError(): void
     {
-        $sp = new SocketPost('invalid_url');
-        $response = $sp->submit(new RequestParameters('secret', 'response'));
-
-        $this->assertEquals('{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}', $response);
-    }
-
-    public function testSubmitWithFgetsFailure(): void
-    {
-        SocketPostGlobalState::$fgetsResponses = [
+        SocketPostGlobalState::$streamResponses = [
             "HTTP/1.0 200 OK\r\n",
-            false,
             "Content-Type: application/json\r\n",
+        ];
+
+        $sp = new SocketPost();
+        $response = $sp->submit(new RequestParameters('secret', 'response'));
+
+        $this->assertSame('{"success": false, "error-codes": ["'.ReCaptcha::E_BAD_RESPONSE.'"]}', $response);
+        $this->assertTrue(SocketPostGlobalState::$fcloseCalled);
+    }
+
+    public function testMalformed200StatusReturnsError(): void
+    {
+        SocketPostGlobalState::$streamResponses = [
+            "HTTP/1.0 200-foo\r\n",
             "\r\n",
             'RESPONSEBODY',
         ];
@@ -425,35 +499,23 @@ class SocketPostTest extends TestCase
         $sp = new SocketPost();
         $response = $sp->submit(new RequestParameters('secret', 'response'));
 
-        $this->assertEquals('RESPONSEBODY', $response);
+        $this->assertSame('{"success": false, "error-codes": ["'.ReCaptcha::E_BAD_RESPONSE.'"]}', $response);
         $this->assertTrue(SocketPostGlobalState::$fcloseCalled);
-    }
-
-    public function testMalformedResponseReturnsError(): void
-    {
-        SocketPostGlobalState::$fgetsResponses = [
-            "HTTP/1.0 200 OK\r\n",
-            "Content-Type: application/json\r\n",
-        ];
-
-        $sp = new SocketPost();
-        $response = $sp->submit(new RequestParameters('secret', 'response'));
-
-        $this->assertEquals('{"success": false, "error-codes": ["'.ReCaptcha::E_BAD_RESPONSE.'"]}', $response);
     }
 
     public function testConnectionFailureReturnsError(): void
     {
-        SocketPostGlobalState::$fsockopenSuccess = false;
+        SocketPostGlobalState::$socketConnectSuccess = false;
         $sp = new SocketPost();
         $response = $sp->submit(new RequestParameters('secret', 'response'));
 
-        $this->assertEquals('{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}', $response);
+        $this->assertSame('{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}', $response);
+        $this->assertFalse(SocketPostGlobalState::$fcloseCalled);
     }
 
     public function testBadResponseReturnsError(): void
     {
-        SocketPostGlobalState::$fgetsResponses = [
+        SocketPostGlobalState::$streamResponses = [
             "HTTP/1.0 500 Internal Server Error\r\n",
             "\r\n",
             'FAIL',
@@ -462,22 +524,24 @@ class SocketPostTest extends TestCase
         $sp = new SocketPost();
         $response = $sp->submit(new RequestParameters('secret', 'response'));
 
-        $this->assertEquals('{"success": false, "error-codes": ["'.ReCaptcha::E_BAD_RESPONSE.'"]}', $response);
+        $this->assertSame('{"success": false, "error-codes": ["'.ReCaptcha::E_BAD_RESPONSE.'"]}', $response);
+        $this->assertTrue(SocketPostGlobalState::$fcloseCalled);
     }
 
     public function testStreamGetContentsReturnsFalse(): void
     {
-        SocketPostGlobalState::$fgetsResponses = [];
+        SocketPostGlobalState::$streamResponses = [];
 
         $sp = new SocketPost();
         $response = $sp->submit(new RequestParameters('secret', 'response'));
 
-        $this->assertEquals('{"success": false, "error-codes": ["'.ReCaptcha::E_BAD_RESPONSE.'"]}', $response);
+        $this->assertSame('{"success": false, "error-codes": ["'.ReCaptcha::E_BAD_RESPONSE.'"]}', $response);
+        $this->assertTrue(SocketPostGlobalState::$fcloseCalled);
     }
 
     public function testBadResponseReturnsErrorWhenHttp11(): void
     {
-        SocketPostGlobalState::$fgetsResponses = [
+        SocketPostGlobalState::$streamResponses = [
             "HTTP/1.1 500 Internal Server Error\r\n",
             "\r\n",
             'FAIL',
@@ -486,12 +550,13 @@ class SocketPostTest extends TestCase
         $sp = new SocketPost();
         $response = $sp->submit(new RequestParameters('secret', 'response'));
 
-        $this->assertEquals('{"success": false, "error-codes": ["'.ReCaptcha::E_BAD_RESPONSE.'"]}', $response);
+        $this->assertSame('{"success": false, "error-codes": ["'.ReCaptcha::E_BAD_RESPONSE.'"]}', $response);
+        $this->assertTrue(SocketPostGlobalState::$fcloseCalled);
     }
 
     public function testBadResponseReturnsErrorWhenHttp2(): void
     {
-        SocketPostGlobalState::$fgetsResponses = [
+        SocketPostGlobalState::$streamResponses = [
             "HTTP/2.0 200 OK\r\n",
             "Content-Type: application/json\r\n",
             "\r\n",
@@ -501,13 +566,14 @@ class SocketPostTest extends TestCase
         $sp = new SocketPost();
         $response = $sp->submit(new RequestParameters('secret', 'response'));
 
-        $this->assertEquals('{"success": false, "error-codes": ["'.ReCaptcha::E_BAD_RESPONSE.'"]}', $response);
+        $this->assertSame('{"success": false, "error-codes": ["'.ReCaptcha::E_BAD_RESPONSE.'"]}', $response);
+        $this->assertTrue(SocketPostGlobalState::$fcloseCalled);
     }
 
     public function testPartialSocketWritesCompleteFullRequest(): void
     {
         SocketPostGlobalState::$fwriteChunkSize = 16;
-        SocketPostGlobalState::$fgetsResponses = [
+        SocketPostGlobalState::$streamResponses = [
             "HTTP/1.0 200 OK\r\n",
             "Content-Type: application/json\r\n",
             "\r\n",
@@ -518,7 +584,7 @@ class SocketPostTest extends TestCase
         $response = $sp->submit(new RequestParameters('secret', 'response'));
 
         $this->assertStringContainsString('secret=secret&response=response', SocketPostGlobalState::$fwriteData);
-        $this->assertEquals('RESPONSEBODY', $response);
+        $this->assertSame('RESPONSEBODY', $response);
         $this->assertTrue(SocketPostGlobalState::$fcloseCalled);
     }
 
@@ -529,7 +595,18 @@ class SocketPostTest extends TestCase
         $sp = new SocketPost();
         $response = $sp->submit(new RequestParameters('secret', 'response'));
 
-        $this->assertEquals('{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}', $response);
+        $this->assertSame('{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}', $response);
+        $this->assertTrue(SocketPostGlobalState::$fcloseCalled);
+    }
+
+    public function testFwriteReturningZeroClosesHandleAndReturnsError(): void
+    {
+        SocketPostGlobalState::$fwriteReturnsZero = true;
+
+        $sp = new SocketPost();
+        $response = $sp->submit(new RequestParameters('secret', 'response'));
+
+        $this->assertSame('{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}', $response);
         $this->assertTrue(SocketPostGlobalState::$fcloseCalled);
     }
 }

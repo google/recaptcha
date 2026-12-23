@@ -52,9 +52,14 @@ use ReCaptcha\RequestParameters;
 class CurlPost implements RequestMethod
 {
     /**
+     * Maximum response body size in bytes (64 KiB).
+     */
+    private const MAX_RESPONSE_BYTES = 65536;
+
+    /**
      * URL for reCAPTCHA siteverify API.
      */
-    private string $siteVerifyUrl;
+    private readonly string $siteVerifyUrl;
 
     /**
      * Timeout (in seconds) for the cURL request.
@@ -106,9 +111,10 @@ class CurlPost implements RequestMethod
      *
      * @return string Body of the reCAPTCHA response
      */
+    #[\Override]
     public function submit(RequestParameters $params): string
     {
-        if ($this->timeout < 0) {
+        if ($this->timeout <= 0) {
             return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
         }
 
@@ -117,35 +123,54 @@ class CurlPost implements RequestMethod
             if (false === $handle) {
                 return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
             }
+
+            $options = [
+                CURLOPT_POST => true,
+                CURLOPT_HTTPHEADER => [
+                    'Content-Type: application/x-www-form-urlencoded',
+                ],
+                CURLINFO_HEADER_OUT => false,
+                CURLOPT_HEADER => false,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_FOLLOWLOCATION => false,
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_SSL_VERIFYHOST => 2,
+                CURLOPT_SSLVERSION => CURL_SSLVERSION_TLSv1_2,
+                CURLOPT_CONNECTTIMEOUT => $this->timeout,
+                CURLOPT_TIMEOUT => $this->timeout,
+                CURLOPT_MAXFILESIZE => self::MAX_RESPONSE_BYTES,
+            ];
+
+            if (false === curl_setopt_array($handle, $options)) {
+                return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
+            }
+
             $this->handle = $handle;
         }
 
-        $options = [
-            CURLOPT_POST => true,
-            CURLOPT_POSTFIELDS => $params->toQueryString(),
-            CURLOPT_HTTPHEADER => [
-                'Content-Type: application/x-www-form-urlencoded',
-            ],
-            CURLINFO_HEADER_OUT => false,
-            CURLOPT_HEADER => false,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_SSL_VERIFYPEER => true,
-            CURLOPT_SSL_VERIFYHOST => 2,
-            CURLOPT_CONNECTTIMEOUT => $this->timeout,
-            CURLOPT_TIMEOUT => $this->timeout,
-        ];
-        curl_setopt_array($this->handle, $options);
+        $handle = $this->handle;
+        if (false === curl_setopt_array($handle, [CURLOPT_POSTFIELDS => $params->toQueryString()])) {
+            $this->handle = null;
 
-        $response = curl_exec($this->handle);
-
-        if (!is_string($response)) {
             return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
         }
 
-        if (200 !== curl_getinfo($this->handle, CURLINFO_HTTP_CODE)) {
-            return '{"success": false, "error-codes": ["'.ReCaptcha::E_BAD_RESPONSE.'"]}';
-        }
+        try {
+            $response = curl_exec($handle);
 
-        return $response;
+            if (!is_string($response)) {
+                return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
+            }
+
+            if (200 !== curl_getinfo($handle, CURLINFO_RESPONSE_CODE)) {
+                return '{"success": false, "error-codes": ["'.ReCaptcha::E_BAD_RESPONSE.'"]}';
+            }
+
+            return $response;
+        } finally {
+            if (false === curl_setopt_array($handle, [CURLOPT_POSTFIELDS => ''])) {
+                $this->handle = null;
+            }
+        }
     }
 }

@@ -44,18 +44,23 @@ use ReCaptcha\RequestMethod;
 use ReCaptcha\RequestParameters;
 
 /**
- * Sends a POST request to the reCAPTCHA service, but makes use of fsockopen()
+ * Sends a POST request to the reCAPTCHA service, but makes use of stream_socket_client()
  * instead of file_get_contents(). This is to account for people who may be on
  * servers where allow_url_fopen is disabled.
  */
 class SocketPost implements RequestMethod
 {
-    private string $siteVerifyUrl;
+    /**
+     * Maximum response body size in bytes (64 KiB).
+     */
+    private const MAX_RESPONSE_BYTES = 65536;
+
+    private readonly string $siteVerifyUrl;
 
     /**
      * Timeout (in seconds) for the socket connection and stream read.
      */
-    private int $timeout;
+    private readonly int $timeout;
 
     /**
      * Only needed if you want to override the defaults.
@@ -76,9 +81,10 @@ class SocketPost implements RequestMethod
      *
      * @return string Body of the reCAPTCHA response
      */
+    #[\Override]
     public function submit(RequestParameters $params): string
     {
-        if ($this->timeout < 0 || 1 === preg_match('/[\r\n\0]/', $this->siteVerifyUrl)) {
+        if ($this->timeout <= 0 || 1 === preg_match('/[\x00-\x20\x7f]/', $this->siteVerifyUrl)) {
             return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
         }
 
@@ -86,13 +92,24 @@ class SocketPost implements RequestMethod
         $errstr = '';
         $urlParsed = parse_url($this->siteVerifyUrl);
 
-        if (false === $urlParsed || !isset($urlParsed['scheme'], $urlParsed['host'], $urlParsed['path']) || 'https' !== strtolower($urlParsed['scheme'])) {
+        if (
+            false === $urlParsed
+            || !isset($urlParsed['scheme'], $urlParsed['host'])
+            || 'https' !== strtolower($urlParsed['scheme'])
+            || isset($urlParsed['user'])
+            || isset($urlParsed['pass'])
+        ) {
             return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
         }
 
         $host = $urlParsed['host'];
         $port = $urlParsed['port'] ?? 443;
-        $requestTarget = $urlParsed['path'].(isset($urlParsed['query']) ? '?'.$urlParsed['query'] : '');
+        if ($port < 1 || $port > 65535) {
+            return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
+        }
+
+        $path = $urlParsed['path'] ?? '/';
+        $requestTarget = $path.(isset($urlParsed['query']) ? '?'.$urlParsed['query'] : '');
         $hostHeader = 443 === $port ? $host : $host.':'.$port;
 
         $content = $params->toQueryString();
@@ -104,6 +121,16 @@ class SocketPost implements RequestMethod
         $request .= "Connection: close\r\n\r\n";
         $request .= $content;
 
+        $context = stream_context_create([
+            'ssl' => [
+                'verify_peer' => true,
+                'verify_peer_name' => true,
+                'allow_self_signed' => false,
+                'SNI_enabled' => true,
+                'crypto_method' => STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT,
+            ],
+        ]);
+
         // A failed connection, write or read raises a warning or notice, which applications commonly convert into an exception.
         // Anything else, such as a deprecation, still goes to the handler that was already installed.
         $previous = set_error_handler(static function (int $level, string $message, string $file, int $line) use (&$previous): bool {
@@ -114,16 +141,23 @@ class SocketPost implements RequestMethod
             return is_callable($previous) && false !== $previous($level, $message, $file, $line);
         });
 
+        $handle = false;
+
         try {
-            $handle = fsockopen('ssl://'.$host, $port, $errno, $errstr, $this->timeout);
+            $handle = stream_socket_client(
+                'tls://'.$host.':'.$port,
+                $errno,
+                $errstr,
+                $this->timeout,
+                STREAM_CLIENT_CONNECT,
+                $context
+            );
 
             if (false === $handle) {
                 return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
             }
 
             if (0 !== $errno || '' !== $errstr || false === stream_set_timeout($handle, $this->timeout)) {
-                fclose($handle);
-
                 return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
             }
 
@@ -132,17 +166,20 @@ class SocketPost implements RequestMethod
             while ($totalWritten < $requestLength) {
                 $written = fwrite($handle, substr($request, $totalWritten));
                 if (false === $written || 0 === $written) {
-                    fclose($handle);
-
                     return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
                 }
                 $totalWritten += $written;
             }
 
-            $response = stream_get_contents($handle);
-
-            fclose($handle);
+            $response = stream_get_contents($handle, self::MAX_RESPONSE_BYTES);
+            $meta = stream_get_meta_data($handle);
+            if ($meta['timed_out']) {
+                return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
+            }
         } finally {
+            if (false !== $handle) {
+                fclose($handle);
+            }
             restore_error_handler();
         }
 
@@ -150,7 +187,7 @@ class SocketPost implements RequestMethod
             $response = '';
         }
 
-        if (1 !== preg_match('#^HTTP/1\.[01]\s+200\b#', $response)) {
+        if (1 !== preg_match('#^HTTP/1\.[01][ \t]+200(?:[ \t]|\r?\n)#', $response)) {
             return '{"success": false, "error-codes": ["'.ReCaptcha::E_BAD_RESPONSE.'"]}';
         }
 

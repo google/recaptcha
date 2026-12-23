@@ -49,14 +49,19 @@ use ReCaptcha\RequestParameters;
 class Post implements RequestMethod
 {
     /**
+     * Maximum response body size in bytes (64 KiB).
+     */
+    private const MAX_RESPONSE_BYTES = 65536;
+
+    /**
      * URL for reCAPTCHA siteverify API.
      */
-    private string $siteVerifyUrl;
+    private readonly string $siteVerifyUrl;
 
     /**
      * Timeout (in seconds) for the HTTP stream context.
      */
-    private int $timeout;
+    private readonly int $timeout;
 
     /**
      * Only needed if you want to override the defaults.
@@ -77,9 +82,10 @@ class Post implements RequestMethod
      *
      * @return string Body of the reCAPTCHA response
      */
+    #[\Override]
     public function submit(RequestParameters $params): string
     {
-        if ($this->timeout < 0) {
+        if ($this->timeout <= 0) {
             return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
         }
 
@@ -87,12 +93,15 @@ class Post implements RequestMethod
             'ssl' => [
                 'verify_peer' => true,
                 'verify_peer_name' => true,
+                'allow_self_signed' => false,
+                'crypto_method' => STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT,
             ],
             'http' => [
-                'header' => "Content-type: application/x-www-form-urlencoded\r\n",
+                'header' => "Content-Type: application/x-www-form-urlencoded\r\n",
                 'method' => 'POST',
                 // A 307 or 308 would re-send the body, which carries the secret, to wherever the redirect points.
                 'follow_location' => 0,
+                'max_redirects' => 1,
                 'content' => $params->toQueryString(),
                 'timeout' => $this->timeout,
                 'ignore_errors' => true,
@@ -111,7 +120,8 @@ class Post implements RequestMethod
         });
 
         try {
-            $response = file_get_contents($this->siteVerifyUrl, false, $context);
+            http_clear_last_response_headers();
+            $response = file_get_contents($this->siteVerifyUrl, false, $context, 0, self::MAX_RESPONSE_BYTES);
         } finally {
             restore_error_handler();
         }
@@ -130,7 +140,7 @@ class Post implements RequestMethod
             }
         }
 
-        if (null !== $statusLine && 1 !== preg_match('#^HTTP/\d+\.\d+\s+200\b#', $statusLine)) {
+        if (null !== $statusLine && 1 !== preg_match('#^HTTP/\d+(?:\.\d+)?[ \t]+200(?:[ \t]|$)#', $statusLine)) {
             return '{"success": false, "error-codes": ["'.ReCaptcha::E_BAD_RESPONSE.'"]}';
         }
 
