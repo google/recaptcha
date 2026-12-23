@@ -410,6 +410,11 @@ class ReCaptchaTest extends TestCase
         $responseWithOffset = new ReCaptcha('secret', $methodWithOffset)->setChallengeTimeout(1000)->verify('response');
         $this->assertTrue($responseWithOffset->isSuccess());
 
+        $compactOffsetTs = gmdate('Y-m-d\TH:i:s', time()).'+0000';
+        $methodWithCompactOffset = $this->getMockRequestMethod('{"success": true, "challenge_ts": "'.$compactOffsetTs.'"}');
+        $responseWithCompactOffset = new ReCaptcha('secret', $methodWithCompactOffset)->setChallengeTimeout(1000)->verify('response');
+        $this->assertTrue($responseWithCompactOffset->isSuccess());
+
         $fractionalTs = gmdate('Y-m-d\TH:i:s', time()).'.123Z';
         $methodWithFraction = $this->getMockRequestMethod('{"success": true, "challenge_ts": "'.$fractionalTs.'"}');
         $responseWithFraction = new ReCaptcha('secret', $methodWithFraction)->setChallengeTimeout(1000)->verify('response');
@@ -480,6 +485,10 @@ class ReCaptchaTest extends TestCase
             'missing timezone' => [gmdate('Y-m-d\TH:i:s', time())],
             'calendar overflow' => ['2026-02-31T12:00:00Z'],
             'unix epoch zero' => ['1970-01-01T00:00:00Z'],
+            'seconds overflow' => [gmdate('Y-m-d\TH:i', time()).':60Z'],
+            'null byte' => [gmdate('Y-m-d\TH:i:s', time()).'Z\u0000'],
+            'timezone name' => [gmdate('Y-m-d\TH:i:s', time()).'UTC'],
+            'offset without minutes' => [gmdate('Y-m-d\TH:i:s', time()).'+00'],
         ];
     }
 
