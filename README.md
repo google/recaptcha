@@ -16,7 +16,7 @@ Cloud-migrated reCAPTCHA v2 and v3 keys using their legacy secret key.
 - Cloud Console: https://console.cloud.google.com/security/recaptcha
 - This repo: https://github.com/google/recaptcha
 - Hosted demo: https://recaptcha-demo.appspot.com/
-- Version: 2.3.0
+- Version: 2.4.0
 - License: BSD, see [LICENSE](LICENSE)
 
 > [!IMPORTANT]
