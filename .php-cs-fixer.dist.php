@@ -5,7 +5,7 @@ declare(strict_types=1);
 use PhpCsFixer\Config;
 use PhpCsFixer\Finder;
 
-return (new Config())
+return new Config()
     ->setRiskyAllowed(true)
     ->setRules([
         '@auto' => true,
@@ -13,9 +13,9 @@ return (new Config())
         'declare_strict_types' => true,
     ])
     ->setFinder(
-        (new Finder())
+        new Finder()
             ->in(__DIR__)
             ->ignoreVCSIgnored(true)
-            ->append([__DIR__.'/examples/config.php.dist'])
+            ->append([__FILE__, __DIR__.'/examples/config.php.dist'])
     )
 ;

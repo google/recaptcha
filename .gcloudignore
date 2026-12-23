@@ -1,3 +1,4 @@
+.Jules/
 .gcloudignore
 .git
 .gitattributes
@@ -7,11 +8,16 @@
 .php-cs-fixer.dist.php
 .phpunit.cache/
 .roave-backward-compatibility-check.xml
+.worktrees/
 AGENTS.md
 ARCHITECTURE.md
 CONTRIBUTING.md
+LICENSE
+README.md
+build/
 composer.json
 composer.lock
+examples/config.php.dist
 phpstan.neon
 phpunit.xml.dist
 tests/

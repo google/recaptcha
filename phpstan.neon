@@ -5,11 +5,14 @@ includes:
 
 
 parameters:
+    phpVersion: 80400
     level: max
     paths:
         - src
         - tests
         - examples
+    excludePaths:
+        - examples/config.php (?)
     checkBenevolentUnionTypes: true
     checkImplicitMixed: true
     checkMissingCallableSignature: true
@@ -18,7 +21,5 @@ parameters:
     reportUnmatchedIgnoredErrors: true
     treatPhpDocTypesAsCertain: false
     strictRules:
+        # Keep disabled until the test suite migrates from assertEquals() to assertSame() and bleedingEdge.neon is enabled.
         dynamicCallOnStaticMethod: false
-
-
-
