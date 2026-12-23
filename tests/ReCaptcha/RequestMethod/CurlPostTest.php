@@ -40,34 +40,12 @@ declare(strict_types=1);
 namespace ReCaptcha\RequestMethod;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use ReCaptcha\ReCaptcha;
 use ReCaptcha\RequestParameters;
-
-/**
- * Global state for mocking curl functions.
- */
-class CurlPostGlobalState
-{
-    public static ?string $initUrl = null;
-    public static int $initCount = 0;
-    public static bool $initFails = false;
-
-    /**
-     * Hand out a genuine CurlHandle, which PHP refuses to serialize, instead of a stand-in object.
-     */
-    public static bool $initReturnsRealHandle = false;
-    public static int $httpCode = 200;
-
-    /**
-     * @var null|array<int, mixed>
-     */
-    public static ?array $setoptArrayOptions = null;
-
-    public static bool|string $execResponse = 'RESPONSEBODY';
-}
 
 /**
  * Mock curl_init in the ReCaptcha\RequestMethod namespace.
@@ -81,7 +59,14 @@ function curl_init(?string $url = null): false|object
         return false;
     }
 
-    return CurlPostGlobalState::$initReturnsRealHandle ? \curl_init() : new \stdClass();
+    $handle = CurlPostGlobalState::$initReturnsRealHandle ? \curl_init() : new \stdClass();
+    if (false === $handle) {
+        return false;
+    }
+
+    CurlPostGlobalState::$initHandles[] = $handle;
+
+    return $handle;
 }
 
 /**
@@ -91,7 +76,14 @@ function curl_init(?string $url = null): false|object
  */
 function curl_setopt_array(object $ch, array $options): bool
 {
-    CurlPostGlobalState::$setoptArrayOptions = $options;
+    CurlPostGlobalState::$setoptCalls[] = [
+        'handle' => $ch,
+        'options' => $options,
+    ];
+
+    if (count(CurlPostGlobalState::$setoptCalls) === CurlPostGlobalState::$setoptFailOnCall) {
+        return false;
+    }
 
     return true;
 }
@@ -101,6 +93,8 @@ function curl_setopt_array(object $ch, array $options): bool
  */
 function curl_exec(object $ch): bool|string
 {
+    CurlPostGlobalState::$execHandle = $ch;
+
     return CurlPostGlobalState::$execResponse;
 }
 
@@ -109,30 +103,10 @@ function curl_exec(object $ch): bool|string
  */
 function curl_getinfo(object $ch, ?int $option = null): mixed
 {
+    CurlPostGlobalState::$getinfoHandle = $ch;
+    CurlPostGlobalState::$getinfoOption = $option;
+
     return CurlPostGlobalState::$httpCode;
-}
-
-/**
- * A subclass with private state of its own, one property sharing a name with a private property of CurlPost.
- */
-class CurlPostWithOwnState extends CurlPost
-{
-    private int $timeout = 99;
-
-    public function __construct(private string $label)
-    {
-        parent::__construct('https://over.ride/some/path', 10);
-    }
-
-    public function getLabel(): string
-    {
-        return $this->label;
-    }
-
-    public function getOwnTimeout(): int
-    {
-        return $this->timeout;
-    }
 }
 
 /**
@@ -144,13 +118,12 @@ class CurlPostTest extends TestCase
 {
     protected function setUp(): void
     {
-        CurlPostGlobalState::$initUrl = null;
-        CurlPostGlobalState::$initCount = 0;
-        CurlPostGlobalState::$initFails = false;
-        CurlPostGlobalState::$initReturnsRealHandle = false;
-        CurlPostGlobalState::$httpCode = 200;
-        CurlPostGlobalState::$setoptArrayOptions = null;
-        CurlPostGlobalState::$execResponse = 'RESPONSEBODY';
+        CurlPostGlobalState::reset();
+    }
+
+    protected function tearDown(): void
+    {
+        CurlPostGlobalState::reset();
     }
 
     public function testSubmit(): void
@@ -158,16 +131,48 @@ class CurlPostTest extends TestCase
         $pc = new CurlPost();
         $response = $pc->submit(new RequestParameters('secret', 'response'));
 
-        $this->assertEquals(ReCaptcha::SITE_VERIFY_URL, CurlPostGlobalState::$initUrl);
+        $this->assertSame(ReCaptcha::SITE_VERIFY_URL, CurlPostGlobalState::$initUrl);
+        $this->assertCount(1, CurlPostGlobalState::$initHandles);
+        $handle = CurlPostGlobalState::$initHandles[0];
 
-        /** @var array<int, mixed> $options */
-        $options = CurlPostGlobalState::$setoptArrayOptions;
-        $this->assertTrue($options[CURLOPT_POST]);
-        $this->assertTrue($options[CURLOPT_SSL_VERIFYPEER]);
-        $this->assertSame(2, $options[CURLOPT_SSL_VERIFYHOST]);
-        $this->assertSame(60, $options[CURLOPT_CONNECTTIMEOUT]);
-        $this->assertSame(60, $options[CURLOPT_TIMEOUT]);
-        $this->assertEquals('RESPONSEBODY', $response);
+        $this->assertCount(3, CurlPostGlobalState::$setoptCalls);
+        $this->assertSame($handle, CurlPostGlobalState::$setoptCalls[0]['handle']);
+        $this->assertSame(
+            [
+                CURLOPT_POST => true,
+                CURLOPT_HTTPHEADER => [
+                    'Content-Type: application/x-www-form-urlencoded',
+                ],
+                CURLINFO_HEADER_OUT => false,
+                CURLOPT_HEADER => false,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_FOLLOWLOCATION => false,
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_SSL_VERIFYHOST => 2,
+                CURLOPT_SSLVERSION => CURL_SSLVERSION_TLSv1_2,
+                CURLOPT_CONNECTTIMEOUT => 60,
+                CURLOPT_TIMEOUT => 60,
+                CURLOPT_MAXFILESIZE => 65536,
+            ],
+            CurlPostGlobalState::$setoptCalls[0]['options']
+        );
+
+        $this->assertSame($handle, CurlPostGlobalState::$setoptCalls[1]['handle']);
+        $this->assertSame(
+            [CURLOPT_POSTFIELDS => 'secret=secret&response=response'],
+            CurlPostGlobalState::$setoptCalls[1]['options']
+        );
+
+        $this->assertSame($handle, CurlPostGlobalState::$setoptCalls[2]['handle']);
+        $this->assertSame(
+            [CURLOPT_POSTFIELDS => ''],
+            CurlPostGlobalState::$setoptCalls[2]['options']
+        );
+
+        $this->assertSame($handle, CurlPostGlobalState::$execHandle);
+        $this->assertSame($handle, CurlPostGlobalState::$getinfoHandle);
+        $this->assertSame(CURLINFO_RESPONSE_CODE, CurlPostGlobalState::$getinfoOption);
+        $this->assertSame('RESPONSEBODY', $response);
     }
 
     public function testHandleIsReusedAcrossMultipleSubmissions(): void
@@ -175,7 +180,22 @@ class CurlPostTest extends TestCase
         $pc = new CurlPost();
         $this->assertSame('RESPONSEBODY', $pc->submit(new RequestParameters('secret', 'response1')));
         $this->assertSame('RESPONSEBODY', $pc->submit(new RequestParameters('secret', 'response2')));
+
         $this->assertSame(1, CurlPostGlobalState::$initCount);
+        $this->assertCount(1, CurlPostGlobalState::$initHandles);
+        $handle = CurlPostGlobalState::$initHandles[0];
+
+        // Static options are only set once; subsequent requests set and clear CURLOPT_POSTFIELDS.
+        $this->assertCount(5, CurlPostGlobalState::$setoptCalls);
+        foreach (CurlPostGlobalState::$setoptCalls as $call) {
+            $this->assertSame($handle, $call['handle']);
+        }
+        $this->assertSame([CURLOPT_POSTFIELDS => 'secret=secret&response=response1'], CurlPostGlobalState::$setoptCalls[1]['options']);
+        $this->assertSame([CURLOPT_POSTFIELDS => ''], CurlPostGlobalState::$setoptCalls[2]['options']);
+        $this->assertSame([CURLOPT_POSTFIELDS => 'secret=secret&response=response2'], CurlPostGlobalState::$setoptCalls[3]['options']);
+        $this->assertSame([CURLOPT_POSTFIELDS => ''], CurlPostGlobalState::$setoptCalls[4]['options']);
+        $this->assertSame($handle, CurlPostGlobalState::$execHandle);
+        $this->assertSame($handle, CurlPostGlobalState::$getinfoHandle);
     }
 
     public function testCloneResetsHandle(): void
@@ -185,7 +205,12 @@ class CurlPostTest extends TestCase
 
         $cloned = clone $pc;
         $this->assertSame('RESPONSEBODY', $cloned->submit(new RequestParameters('secret', 'response2')));
+
         $this->assertSame(2, CurlPostGlobalState::$initCount);
+        $this->assertCount(2, CurlPostGlobalState::$initHandles);
+        $this->assertNotSame(CurlPostGlobalState::$initHandles[0], CurlPostGlobalState::$initHandles[1]);
+        $this->assertSame(CurlPostGlobalState::$initHandles[1], CurlPostGlobalState::$execHandle);
+        $this->assertSame(CurlPostGlobalState::$initHandles[1], CurlPostGlobalState::$getinfoHandle);
     }
 
     #[RequiresPhpExtension('curl')]
@@ -202,14 +227,13 @@ class CurlPostTest extends TestCase
         $this->assertSame('RESPONSEBODY', $pc->submit(new RequestParameters('secret', 'response2')));
         $this->assertSame(1, CurlPostGlobalState::$initCount);
 
-        CurlPostGlobalState::$initUrl = null;
-        CurlPostGlobalState::$setoptArrayOptions = null;
+        CurlPostGlobalState::clearRecordedCalls();
         $this->assertSame('RESPONSEBODY', $restored->submit(new RequestParameters('secret', 'response3')));
 
         $this->assertSame(2, CurlPostGlobalState::$initCount);
         $this->assertSame('https://over.ride/some/path', CurlPostGlobalState::$initUrl);
-        $this->assertIsArray(CurlPostGlobalState::$setoptArrayOptions);
-        $this->assertSame(10, CurlPostGlobalState::$setoptArrayOptions[CURLOPT_TIMEOUT]);
+        $this->assertCount(3, CurlPostGlobalState::$setoptCalls);
+        $this->assertSame(10, CurlPostGlobalState::$setoptCalls[0]['options'][CURLOPT_TIMEOUT]);
     }
 
     #[RequiresPhpExtension('curl')]
@@ -225,14 +249,13 @@ class CurlPostTest extends TestCase
         $this->assertSame('label', $restored->getLabel());
         $this->assertSame(99, $restored->getOwnTimeout());
 
-        CurlPostGlobalState::$initUrl = null;
-        CurlPostGlobalState::$setoptArrayOptions = null;
+        CurlPostGlobalState::clearRecordedCalls();
         $this->assertSame('RESPONSEBODY', $restored->submit(new RequestParameters('secret', 'response2')));
 
         $this->assertSame(2, CurlPostGlobalState::$initCount);
         $this->assertSame('https://over.ride/some/path', CurlPostGlobalState::$initUrl);
-        $this->assertIsArray(CurlPostGlobalState::$setoptArrayOptions);
-        $this->assertSame(10, CurlPostGlobalState::$setoptArrayOptions[CURLOPT_TIMEOUT]);
+        $this->assertCount(3, CurlPostGlobalState::$setoptCalls);
+        $this->assertSame(10, CurlPostGlobalState::$setoptCalls[0]['options'][CURLOPT_TIMEOUT]);
     }
 
     public function testUnserializingAClientStoredBy200UsesTheDefaultTimeout(): void
@@ -245,17 +268,29 @@ class CurlPostTest extends TestCase
         $this->assertSame('RESPONSEBODY', $restored->submit(new RequestParameters('secret', 'response')));
 
         $this->assertSame(ReCaptcha::SITE_VERIFY_URL, CurlPostGlobalState::$initUrl);
-        $this->assertIsArray(CurlPostGlobalState::$setoptArrayOptions);
-        $this->assertSame(60, CurlPostGlobalState::$setoptArrayOptions[CURLOPT_TIMEOUT]);
+        $this->assertCount(3, CurlPostGlobalState::$setoptCalls);
+        $this->assertSame(60, CurlPostGlobalState::$setoptCalls[0]['options'][CURLOPT_TIMEOUT]);
     }
 
-    public function testNegativeTimeoutReturnsError(): void
+    #[DataProvider('nonPositiveTimeoutProvider')]
+    public function testNonPositiveTimeoutReturnsError(int $timeout): void
     {
-        $pc = new CurlPost(null, -1);
+        $pc = new CurlPost(null, $timeout);
         $response = $pc->submit(new RequestParameters('secret', 'response'));
 
         $this->assertSame('{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}', $response);
         $this->assertSame(0, CurlPostGlobalState::$initCount);
+    }
+
+    /**
+     * @return array<string, array{int}>
+     */
+    public static function nonPositiveTimeoutProvider(): array
+    {
+        return [
+            'negative' => [-1],
+            'zero' => [0],
+        ];
     }
 
     public function testCustomTimeout(): void
@@ -263,11 +298,11 @@ class CurlPostTest extends TestCase
         $pc = new CurlPost(null, 10);
         $response = $pc->submit(new RequestParameters('secret', 'response'));
 
-        /** @var array<int, mixed> $options */
-        $options = CurlPostGlobalState::$setoptArrayOptions;
+        $this->assertCount(3, CurlPostGlobalState::$setoptCalls);
+        $options = CurlPostGlobalState::$setoptCalls[0]['options'];
         $this->assertSame(10, $options[CURLOPT_CONNECTTIMEOUT]);
         $this->assertSame(10, $options[CURLOPT_TIMEOUT]);
-        $this->assertEquals('RESPONSEBODY', $response);
+        $this->assertSame('RESPONSEBODY', $response);
     }
 
     public function testOverrideSiteVerifyUrl(): void
@@ -276,8 +311,8 @@ class CurlPostTest extends TestCase
         $pc = new CurlPost($url);
         $response = $pc->submit(new RequestParameters('secret', 'response'));
 
-        $this->assertEquals($url, CurlPostGlobalState::$initUrl);
-        $this->assertEquals('RESPONSEBODY', $response);
+        $this->assertSame($url, CurlPostGlobalState::$initUrl);
+        $this->assertSame('RESPONSEBODY', $response);
     }
 
     public function testCurlInitFailureReturnsError(): void
@@ -286,7 +321,50 @@ class CurlPostTest extends TestCase
         $pc = new CurlPost();
         $response = $pc->submit(new RequestParameters('secret', 'response'));
 
-        $this->assertEquals('{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}', $response);
+        $this->assertSame('{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}', $response);
+        $this->assertSame([], CurlPostGlobalState::$setoptCalls);
+    }
+
+    public function testStaticSetoptFailureReturnsErrorAndDoesNotCacheHandle(): void
+    {
+        CurlPostGlobalState::$setoptFailOnCall = 1;
+        $pc = new CurlPost();
+        $response = $pc->submit(new RequestParameters('secret', 'response1'));
+
+        $this->assertSame('{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}', $response);
+        $this->assertSame(1, CurlPostGlobalState::$initCount);
+        $this->assertNull(CurlPostGlobalState::$execHandle);
+
+        CurlPostGlobalState::$setoptFailOnCall = null;
+        $this->assertSame('RESPONSEBODY', $pc->submit(new RequestParameters('secret', 'response2')));
+        $this->assertSame(2, CurlPostGlobalState::$initCount);
+    }
+
+    public function testPostfieldsSetoptFailureReturnsErrorAndResetsHandle(): void
+    {
+        $pc = new CurlPost();
+        $this->assertSame('RESPONSEBODY', $pc->submit(new RequestParameters('secret', 'response1')));
+        $this->assertSame(1, CurlPostGlobalState::$initCount);
+
+        CurlPostGlobalState::$setoptFailOnCall = 4;
+        $response = $pc->submit(new RequestParameters('secret', 'response2'));
+        $this->assertSame('{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}', $response);
+
+        CurlPostGlobalState::$setoptFailOnCall = null;
+        $this->assertSame('RESPONSEBODY', $pc->submit(new RequestParameters('secret', 'response3')));
+        $this->assertSame(2, CurlPostGlobalState::$initCount);
+    }
+
+    public function testCleanupSetoptFailureResetsHandle(): void
+    {
+        CurlPostGlobalState::$setoptFailOnCall = 3;
+        $pc = new CurlPost();
+        $this->assertSame('RESPONSEBODY', $pc->submit(new RequestParameters('secret', 'response1')));
+        $this->assertSame(1, CurlPostGlobalState::$initCount);
+
+        CurlPostGlobalState::$setoptFailOnCall = null;
+        $this->assertSame('RESPONSEBODY', $pc->submit(new RequestParameters('secret', 'response2')));
+        $this->assertSame(2, CurlPostGlobalState::$initCount);
     }
 
     public function testConnectionFailureReturnsError(): void
@@ -295,7 +373,9 @@ class CurlPostTest extends TestCase
         $pc = new CurlPost();
         $response = $pc->submit(new RequestParameters('secret', 'response'));
 
-        $this->assertEquals('{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}', $response);
+        $this->assertSame('{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}', $response);
+        $this->assertCount(3, CurlPostGlobalState::$setoptCalls);
+        $this->assertSame([CURLOPT_POSTFIELDS => ''], CurlPostGlobalState::$setoptCalls[2]['options']);
     }
 
     public function testBadHttpStatusReturnsError(): void
@@ -304,6 +384,9 @@ class CurlPostTest extends TestCase
         $pc = new CurlPost();
         $response = $pc->submit(new RequestParameters('secret', 'response'));
 
-        $this->assertEquals('{"success": false, "error-codes": ["'.ReCaptcha::E_BAD_RESPONSE.'"]}', $response);
+        $this->assertSame('{"success": false, "error-codes": ["'.ReCaptcha::E_BAD_RESPONSE.'"]}', $response);
+        $this->assertSame(CURLINFO_RESPONSE_CODE, CurlPostGlobalState::$getinfoOption);
+        $this->assertCount(3, CurlPostGlobalState::$setoptCalls);
+        $this->assertSame([CURLOPT_POSTFIELDS => ''], CurlPostGlobalState::$setoptCalls[2]['options']);
     }
 }

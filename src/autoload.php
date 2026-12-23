@@ -36,10 +36,10 @@ declare(strict_types=1);
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-spl_autoload_register(function (string $class): void {
-    if (!str_starts_with($class, 'ReCaptcha\\')) {
-        /* If the class does not lie under the "ReCaptcha" namespace,
-         * then we can exit immediately.
+spl_autoload_register(static function (string $class): void {
+    if (1 !== preg_match('/^ReCaptcha(?:\x5c[A-Za-z_][A-Za-z0-9_]*)+$/D', $class)) {
+        /* If the class does not lie under the "ReCaptcha" namespace
+         * or is not a valid PHP class name, then we can exit immediately.
          */
         return;
     }
@@ -55,7 +55,7 @@ spl_autoload_register(function (string $class): void {
      * test classes in the common case.
      */
     $path = __DIR__.'/'.$class.'.php';
-    if (is_readable($path)) {
+    if (is_file($path) && is_readable($path)) {
         require_once $path;
 
         return;
@@ -65,7 +65,7 @@ spl_autoload_register(function (string $class): void {
      * a test class?
      */
     $path = __DIR__.'/../tests/'.$class.'.php';
-    if (is_readable($path)) {
+    if (is_file($path) && is_readable($path)) {
         require_once $path;
     }
 });

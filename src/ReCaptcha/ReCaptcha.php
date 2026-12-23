@@ -101,11 +101,46 @@ class ReCaptcha
     public const E_UNKNOWN_ERROR = 'unknown-error';
 
     /**
+     * The secret parameter is missing.
+     *
+     * @var string
+     */
+    public const E_MISSING_INPUT_SECRET = 'missing-input-secret';
+
+    /**
+     * The secret parameter is invalid or malformed.
+     *
+     * @var string
+     */
+    public const E_INVALID_INPUT_SECRET = 'invalid-input-secret';
+
+    /**
      * ReCAPTCHA response not provided.
      *
      * @var string
      */
     public const E_MISSING_INPUT_RESPONSE = 'missing-input-response';
+
+    /**
+     * The response parameter is invalid or malformed.
+     *
+     * @var string
+     */
+    public const E_INVALID_INPUT_RESPONSE = 'invalid-input-response';
+
+    /**
+     * The request is invalid or malformed.
+     *
+     * @var string
+     */
+    public const E_BAD_REQUEST = 'bad-request';
+
+    /**
+     * The response is no longer valid: either is too old or has been used previously.
+     *
+     * @var string
+     */
+    public const E_TIMEOUT_OR_DUPLICATE = 'timeout-or-duplicate';
 
     /**
      * Expected hostname did not match.
@@ -145,12 +180,12 @@ class ReCaptcha
     /**
      * Shared secret for the site.
      */
-    private string $secret;
+    private readonly string $secret;
 
     /**
      * Method used to communicate with service. Defaults to CurlPost when cURL is available, otherwise Post.
      */
-    private RequestMethod $requestMethod;
+    private readonly RequestMethod $requestMethod;
 
     private ?string $hostname = null;
     private ?string $apkPackageName = null;
@@ -176,7 +211,13 @@ class ReCaptcha
 
         if (null !== $requestMethod) {
             $this->requestMethod = $requestMethod;
-        } elseif (function_exists('curl_version')) {
+        } elseif (
+            function_exists('curl_version')
+            && function_exists('curl_init')
+            && function_exists('curl_setopt_array')
+            && function_exists('curl_exec')
+            && function_exists('curl_getinfo')
+        ) {
             $this->requestMethod = new RequestMethod\CurlPost();
         } else {
             $this->requestMethod = new RequestMethod\Post();
@@ -214,27 +255,27 @@ class ReCaptcha
         $initialResponse = Response::fromJson($rawResponse);
         $validationErrors = [];
 
-        if (null !== $this->hostname && 0 !== strcasecmp($this->hostname, $initialResponse->getHostname())) {
+        if (null !== $this->hostname && ('' === $this->hostname || 0 !== strcasecmp($this->hostname, $initialResponse->getHostname()))) {
             $validationErrors[] = self::E_HOSTNAME_MISMATCH;
         }
 
-        if (null !== $this->apkPackageName && 0 !== strcasecmp($this->apkPackageName, $initialResponse->getApkPackageName())) {
+        if (null !== $this->apkPackageName && ('' === $this->apkPackageName || 0 !== strcasecmp($this->apkPackageName, $initialResponse->getApkPackageName()))) {
             $validationErrors[] = self::E_APK_PACKAGE_NAME_MISMATCH;
         }
 
-        if (null !== $this->action && 0 !== strcasecmp($this->action, $initialResponse->getAction())) {
+        if (null !== $this->action && ('' === $this->action || 0 !== strcasecmp($this->action, $initialResponse->getAction()))) {
             $validationErrors[] = self::E_ACTION_MISMATCH;
         }
 
         $score = $initialResponse->getScore();
-        if (null !== $this->threshold && (is_nan($this->threshold) || null === $score || $this->threshold > $score)) {
+        if (null !== $this->threshold && (is_nan($this->threshold) || $this->threshold < 0.0 || $this->threshold > 1.0 || null === $score || $this->threshold > $score)) {
             $validationErrors[] = self::E_SCORE_THRESHOLD_NOT_MET;
         }
 
         if (null !== $this->timeoutSeconds) {
-            $challengeTs = strtotime($initialResponse->getChallengeTs());
+            $challengeTs = self::parseChallengeTimestamp($initialResponse->getChallengeTs());
 
-            if (false === $challengeTs || $challengeTs <= 0 || $this->timeoutSeconds < 0 || time() - $challengeTs > $this->timeoutSeconds) {
+            if (null === $challengeTs || $challengeTs <= 0 || $this->timeoutSeconds < 0 || time() - $challengeTs > $this->timeoutSeconds) {
                 $validationErrors[] = self::E_CHALLENGE_TIMEOUT;
             }
         }
@@ -395,5 +436,20 @@ class ReCaptcha
         $clone = clone $this;
 
         return $clone->setChallengeTimeout($timeoutSeconds);
+    }
+
+    /**
+     * Parse an RFC 3339 / ISO-8601 challenge timestamp with an explicit timezone offset.
+     */
+    private static function parseChallengeTimestamp(string $challengeTs): ?int
+    {
+        foreach ([\DateTimeInterface::ATOM, 'Y-m-d\TH:i:s.uP'] as $format) {
+            $parsed = \DateTimeImmutable::createFromFormat($format, $challengeTs);
+            if (false !== $parsed && false === \DateTimeImmutable::getLastErrors()) {
+                return $parsed->getTimestamp();
+            }
+        }
+
+        return null;
     }
 }

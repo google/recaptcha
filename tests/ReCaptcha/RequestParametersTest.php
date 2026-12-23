@@ -56,7 +56,7 @@ class RequestParametersTest extends TestCase
     public function testToArray(string $secret, string $response, ?string $remoteIp, ?string $version, array $expectedArray, string $expectedQuery): void
     {
         $params = new RequestParameters($secret, $response, $remoteIp, $version);
-        $this->assertEquals($params->toArray(), $expectedArray);
+        $this->assertSame($expectedArray, $params->toArray());
     }
 
     /**
@@ -66,7 +66,7 @@ class RequestParametersTest extends TestCase
     public function testToQueryString(string $secret, string $response, ?string $remoteIp, ?string $version, array $expectedArray, string $expectedQuery): void
     {
         $params = new RequestParameters($secret, $response, $remoteIp, $version);
-        $this->assertEquals($params->toQueryString(), $expectedQuery);
+        $this->assertSame($expectedQuery, $params->toQueryString());
     }
 
     /**
@@ -85,7 +85,39 @@ class RequestParametersTest extends TestCase
                 ['secret' => 'SECRET', 'response' => 'RESPONSE'],
                 'secret=SECRET&response=RESPONSE',
             ],
+            [
+                'SECRET', 'RESPONSE', '192.0.2.1', null,
+                ['secret' => 'SECRET', 'response' => 'RESPONSE', 'remoteip' => '192.0.2.1'],
+                'secret=SECRET&response=RESPONSE&remoteip=192.0.2.1',
+            ],
+            [
+                'SECRET', 'RESPONSE', null, 'php_2.3.0',
+                ['secret' => 'SECRET', 'response' => 'RESPONSE', 'version' => 'php_2.3.0'],
+                'secret=SECRET&response=RESPONSE&version=php_2.3.0',
+            ],
+            [
+                'sec&ret=1+2 3', 'resp&onse=a+b c', '2001:db8::1', 'v 1&2=3',
+                ['secret' => 'sec&ret=1+2 3', 'response' => 'resp&onse=a+b c', 'remoteip' => '2001:db8::1', 'version' => 'v 1&2=3'],
+                'secret=sec%26ret%3D1%2B2+3&response=resp%26onse%3Da%2Bb+c&remoteip=2001%3Adb8%3A%3A1&version=v+1%262%3D3',
+            ],
         ];
+    }
+
+    public function testToQueryStringIgnoresArgSeparatorOutputIni(): void
+    {
+        $previous = ini_set('arg_separator.output', '&amp;');
+
+        try {
+            $params = new RequestParameters('SECRET', 'RESPONSE', 'REMOTEIP', 'VERSION');
+            $this->assertSame(
+                'secret=SECRET&response=RESPONSE&remoteip=REMOTEIP&version=VERSION',
+                $params->toQueryString()
+            );
+        } finally {
+            if (false !== $previous) {
+                ini_set('arg_separator.output', $previous);
+            }
+        }
     }
 
     public function testDebugOutputDoesNotContainSecret(): void
