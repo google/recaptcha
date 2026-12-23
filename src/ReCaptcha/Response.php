@@ -44,6 +44,8 @@ namespace ReCaptcha;
  */
 readonly class Response implements \JsonSerializable
 {
+    private ?float $score;
+
     /**
      * Constructor.
      *
@@ -61,35 +63,40 @@ readonly class Response implements \JsonSerializable
         private string $hostname = '',
         private string $challengeTs = '',
         private string $apkPackageName = '',
-        private ?float $score = null,
+        ?float $score = null,
         private string $action = '',
-    ) {}
+    ) {
+        $this->score = null !== $score && is_finite($score) ? $score : null;
+    }
 
     /**
      * Build the response from the expected JSON returned by the service.
      */
     public static function fromJson(string $json): Response
     {
-        $responseData = json_decode($json, true, 16);
+        $responseData = json_decode($json, false, 16);
 
-        if (!is_array($responseData)) {
+        if (!$responseData instanceof \stdClass) {
             return new Response(false, [ReCaptcha::E_INVALID_JSON]);
         }
 
-        $hostname = isset($responseData['hostname']) && is_string($responseData['hostname']) ? $responseData['hostname'] : '';
-        $challengeTs = isset($responseData['challenge_ts']) && is_string($responseData['challenge_ts']) ? $responseData['challenge_ts'] : '';
-        $apkPackageName = isset($responseData['apk_package_name']) && is_string($responseData['apk_package_name']) ? $responseData['apk_package_name'] : '';
-        $rawScore = isset($responseData['score']) && is_numeric($responseData['score']) ? (float) $responseData['score'] : null;
-        $score = null !== $rawScore && is_finite($rawScore) ? $rawScore : null;
-        $action = isset($responseData['action']) && is_string($responseData['action']) ? $responseData['action'] : '';
+        $data = get_object_vars($responseData);
+        $hostname = isset($data['hostname']) && is_string($data['hostname']) ? $data['hostname'] : '';
+        $challengeTs = isset($data['challenge_ts']) && is_string($data['challenge_ts']) ? $data['challenge_ts'] : '';
+        $apkPackageName = isset($data['apk_package_name']) && is_string($data['apk_package_name']) ? $data['apk_package_name'] : '';
+        $score = isset($data['score']) && is_numeric($data['score']) ? (float) $data['score'] : null;
+        $action = isset($data['action']) && is_string($data['action']) ? $data['action'] : '';
 
-        if (isset($responseData['success']) && true === $responseData['success']) {
-            return new Response(true, [], $hostname, $challengeTs, $apkPackageName, $score, $action);
+        $errorCodes = [];
+        if (isset($data['error-codes']) && is_array($data['error-codes'])) {
+            $errorCodes = array_values(array_filter($data['error-codes'], 'is_string'));
         }
 
-        if (isset($responseData['error-codes']) && is_array($responseData['error-codes'])) {
-            $errorCodes = array_values(array_filter($responseData['error-codes'], 'is_string'));
+        if (isset($data['success']) && true === $data['success']) {
+            return new Response(true, $errorCodes, $hostname, $challengeTs, $apkPackageName, $score, $action);
+        }
 
+        if ([] !== $errorCodes) {
             return new Response(false, $errorCodes, $hostname, $challengeTs, $apkPackageName, $score, $action);
         }
 
@@ -201,6 +208,7 @@ readonly class Response implements \JsonSerializable
      *     error-codes: string[]
      * }
      */
+    #[\Override]
     public function jsonSerialize(): array
     {
         return $this->toArray();
