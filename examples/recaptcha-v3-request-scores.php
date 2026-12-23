@@ -35,7 +35,7 @@ declare(strict_types=1);
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-// Register API keys at https://www.google.com/recaptcha/admin
+// Manage reCAPTCHA keys in Google Cloud Console: https://console.cloud.google.com/security/recaptcha
 $siteKey = (string) getenv('RECAPTCHA_V3_SITE');
 $secret = (string) getenv('RECAPTCHA_V3_SECRET');
 
@@ -46,9 +46,6 @@ if (('' === $siteKey || '' === $secret) && is_readable(__DIR__.'/config.php')) {
     $siteKey = $config['v3']['site'];
     $secret = $config['v3']['secret'];
 }
-
-// reCAPTCHA supports 40+ languages listed here: https://developers.google.com/recaptcha/docs/language
-$lang = 'en';
 
 // The v3 API lets you provide some context for the check by specifying an action.
 // See: https://developers.google.com/recaptcha/docs/v3
@@ -78,22 +75,22 @@ $pageAction = 'examples/v3scores';
 if ('' === $siteKey || '' === $secret) {
     ?>
     <h2>Add your keys</h2>
-    <p>If you do not have keys already then visit <kbd> <a href = "https://www.google.com/recaptcha/admin">https://www.google.com/recaptcha/admin</a></kbd> to generate them. Edit this file and set the respective keys in <kbd>$siteKey</kbd> and <kbd>$secret</kbd>. Reload the page after this.</p>
+    <p>If you do not have keys already then visit <kbd><a href="https://console.cloud.google.com/security/recaptcha">https://console.cloud.google.com/security/recaptcha</a></kbd> to manage your keys and retrieve a legacy secret key for <kbd>siteverify</kbd>. Edit this file or <kbd>config.php</kbd> and set the respective keys in <kbd>$siteKey</kbd> and <kbd>$secret</kbd>. Reload the page after this.</p>
     <?php
 } else {
     // Add the g-recaptcha tag to the form you want to include the reCAPTCHA element
     ?>
     <p>The reCAPTCHA v3 API provides a confidence score for each request.</p>
-    <p><strong>NOTE:</strong>This is a sample implementation, the score returned here is not a reflection on your Google account or type of traffic. In production, refer to the distribution of scores shown in <a href="https://www.google.com/recaptcha/admin" target="_blank">your admin interface</a> and adjust your own threshold accordingly. <strong>Do not raise issues regarding the score you see here.</strong></p>
+    <p><strong>NOTE:</strong>This is a sample implementation, the score returned here is not a reflection on your Google account or type of traffic. In production, refer to the distribution of scores shown in <a href="https://console.cloud.google.com/security/recaptcha" target="_blank">Google Cloud Console</a> and adjust your own threshold accordingly. <strong>Do not raise issues regarding the score you see here.</strong></p>
     <ol id="recaptcha-steps">
         <li class="step0">reCAPTCHA script loading</li>
-        <li class="step1 hidden"><kbd>grecaptcha.ready()</kbd> fired, calling <pre>grecaptcha.execute('<?php echo htmlspecialchars($siteKey, ENT_QUOTES | ENT_HTML5, 'UTF-8'); ?>', {action: '<?php echo htmlspecialchars($pageAction, ENT_QUOTES | ENT_HTML5, 'UTF-8'); ?>'})</pre></li>
+        <li class="step1 hidden"><kbd>grecaptcha.ready()</kbd> fired, calling <pre>grecaptcha.execute('<?php echo htmlspecialchars($siteKey, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8'); ?>', {action: '<?php echo htmlspecialchars($pageAction, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8'); ?>'})</pre></li>
         <li class="step2 hidden">Received token from reCAPTCHA service, sending to our backend with:
-        <pre class="token">fetch('/recaptcha-v3-verify.php?token=abc123')</pre></li>
+        <pre class="token">fetch('/recaptcha-v3-verify.php', { method: 'POST', body: new URLSearchParams({ action: 'examples/v3scores', token: 'abc123' }) })</pre></li>
         <li class="step3 hidden">Received response from our backend: <pre class="response">{"json": "from-backend"}</pre></li>
     </ol>
     <p><a href="/recaptcha-v3-request-scores.php"><span aria-hidden="true">⤴️</span> Try again</a></p>
-    <script src="https://www.google.com/recaptcha/api.js?render=<?php echo htmlspecialchars(rawurlencode($siteKey), ENT_QUOTES | ENT_HTML5, 'UTF-8'); ?>"></script>
+    <script src="https://www.google.com/recaptcha/api.js?render=<?php echo htmlspecialchars(rawurlencode($siteKey), ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8'); ?>"></script>
     <script>
         const steps = document.getElementById('recaptcha-steps');
         const siteKey = <?php echo json_encode($siteKey, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_THROW_ON_ERROR); ?>;
@@ -101,10 +98,16 @@ if ('' === $siteKey || '' === $secret) {
         grecaptcha.ready(function() {
             document.querySelector('.step1').classList.remove('hidden');
             grecaptcha.execute(siteKey, {action: pageAction}).then(function(token) {
-                document.querySelector('.token').textContent = 'fetch(\'/recaptcha-v3-verify.php?action=' + encodeURIComponent(pageAction) + '&token=' + encodeURIComponent(token) + '\')';
+                document.querySelector('.token').textContent = 'fetch(\'/recaptcha-v3-verify.php\', { method: \'POST\', body: new URLSearchParams({ action: ' + JSON.stringify(pageAction) + ', token: ' + JSON.stringify(token) + ' }) })';
                 document.querySelector('.step2').classList.remove('hidden');
 
-                fetch('/recaptcha-v3-verify.php?action=' + encodeURIComponent(pageAction) + '&token=' + encodeURIComponent(token)).then(function(response) {
+                fetch('/recaptcha-v3-verify.php', {
+                    method: 'POST',
+                    body: new URLSearchParams({
+                        action: pageAction,
+                        token: token,
+                    }),
+                }).then(function(response) {
                     response.json().then(function(data) {
                         document.querySelector('.response').textContent = JSON.stringify(data, null, 2);
                         document.querySelector('.step3').classList.remove('hidden');

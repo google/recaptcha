@@ -34,12 +34,11 @@ declare(strict_types=1);
  * OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
+header('X-Frame-Options: DENY');
+header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: strict-origin-when-cross-origin');
+
 $requestUri = $_SERVER['REQUEST_URI'] ?? '/';
-$httpHost = $_SERVER['HTTP_HOST'] ?? '';
-$parsedHost = \is_string($httpHost) ? parse_url('http://'.$httpHost, PHP_URL_HOST) : null;
-if (\is_string($parsedHost) && '' !== $parsedHost) {
-    $_SERVER['SERVER_NAME'] = $parsedHost;
-}
 $path = parse_url(\is_string($requestUri) ? $requestUri : '/', PHP_URL_PATH);
 $exampleScripts = [
     '/recaptcha-content-security-policy.php' => __DIR__.'/recaptcha-content-security-policy.php',
@@ -84,7 +83,7 @@ if ('/' !== $path && '/index.php' !== $path) {
   <h1>reCAPTCHA demo</h1>
 </header>
 <main>
-  <p>Try out the various forms of <a href="https://www.google.com/recaptcha/">reCAPTCHA</a>.</p>
+  <p>Try out the various forms of <a href="https://cloud.google.com/security/products/recaptcha">reCAPTCHA</a>.</p>
   <p>You can find the source code for these examples on GitHub in <kbd><a href="https://github.com/google/recaptcha">google/recaptcha</a></kbd>.</p>
   <ul>
     <li><h2>reCAPTCHA v2</h2>
