@@ -21,5 +21,5 @@ parameters:
     reportUnmatchedIgnoredErrors: true
     treatPhpDocTypesAsCertain: false
     strictRules:
-        # Keep disabled until the test suite migrates from assertEquals() to assertSame() and bleedingEdge.neon is enabled.
+        # Keep disabled for $this->assert*() calls in tests unless bleedingEdge.neon or self::assert*() is adopted.
         dynamicCallOnStaticMethod: false

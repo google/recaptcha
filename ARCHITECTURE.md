@@ -48,29 +48,43 @@ the README for details.
   apps should use [`google/cloud-recaptcha-enterprise`](https://github.com/googleapis/google-cloud-php-recaptcha-enterprise)
   with the Google Cloud reCAPTCHA Mobile SDK.
 
-## Security & Transport Invariants (`v2.1`-`v2.3`)
+## Security & Transport Invariants
 
 - **Secret redaction**: `ReCaptcha` and `RequestParameters` mark `$secret` with
   `#[\SensitiveParameter]` and wrap it in `\SensitiveParameterValue` inside
   `__debugInfo()`, keeping it out of stack traces, `var_dump()`, and
   `print_r()`. `serialize()` and `var_export()` still include the plaintext
   secret to preserve `2.x` serialization compatibility.
-- **No redirects and strict URL checks**: `Post` sets `follow_location => 0` so
-  HTTP `307`/`308` redirects cannot forward the POST body containing the secret.
-  `SocketPost` requires an `https` scheme and rejects URLs containing CR, LF, or
-  NUL characters.
+- **TLS 1.2/1.3 and peer verification**: All three built-in transports enforce
+  TLS peer and hostname verification and require TLS 1.2 or 1.3
+  (`CURL_SSLVERSION_TLSv1_2` in `CurlPost`; `verify_peer => true`,
+  `verify_peer_name => true`, `allow_self_signed => false`, and
+  `STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT`
+  in `Post` and `SocketPost`, with `SocketPost` connecting via
+  `stream_socket_client('tls://...')` and `SNI_enabled => true`).
+- **No redirects and strict URL checks**: `CurlPost` sets
+  `CURLOPT_FOLLOWLOCATION => false` and `Post` sets `follow_location => 0` with
+  `max_redirects => 1` so HTTP `307`/`308` redirects cannot forward the POST
+  body containing the secret. `SocketPost` requires an `https` scheme and
+  rejects URLs containing control/whitespace bytes (`[\x00-\x20\x7f]`),
+  userinfo (`user`/`pass`), or invalid ports outside `1..65535`.
 - **No leaked warnings or exceptions**: `Post` and `SocketPost` install a scoped
   error handler (restored in `finally`) that suppresses only `E_WARNING |
   E_NOTICE` while forwarding other errors (such as deprecations) to any
   previously registered handler.
-- **Configurable timeouts and HTTP 200 checks**: All three built-in transports
-  accept `int $timeout = 60` (failing closed with `E_CONNECTION_FAILED` on
-  negative values) and require an HTTP `200` status code (returning
-  `E_BAD_RESPONSE` otherwise). `CurlPost` enforces a total request timeout,
-  whereas PHP stream timeouts in `Post` and `SocketPost` act as per-read
-  inactivity timeouts.
-- **Lazy `CurlHandle` reuse**: `CurlPost` lazily creates and reuses its
-  `CurlHandle` across requests and clears it in `__clone()`.
+- **Configurable timeouts, response size cap, and HTTP 200 checks**: All three
+  built-in transports accept `int $timeout = 60` (failing closed with
+  `E_CONNECTION_FAILED` on non-positive values `<= 0`), cap response bodies at
+  64 KiB (`MAX_RESPONSE_BYTES`), and require an HTTP `200` status code
+  (returning `E_BAD_RESPONSE` otherwise). `Post` calls
+  `http_clear_last_response_headers()` before each request to avoid reading
+  stale headers. `CurlPost` enforces a total request timeout, whereas PHP stream
+  timeouts in `Post` and `SocketPost` act as per-read inactivity timeouts
+  (`SocketPost` checks `stream_get_meta_data()['timed_out']` after reading).
+- **Lazy `CurlHandle` reuse and serialization**: `CurlPost` lazily creates and
+  reuses its `CurlHandle` across requests, clears it in `__clone()`, nulls it in
+  `__serialize()` so instances remain serializable after a request, and clears
+  `CURLOPT_POSTFIELDS` in `finally`.
 
 ## Adding new request methods
 
