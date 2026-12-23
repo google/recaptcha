@@ -113,6 +113,29 @@ function curl_getinfo(object $ch, ?int $option = null): mixed
 }
 
 /**
+ * A subclass with private state of its own, one property sharing a name with a private property of CurlPost.
+ */
+class CurlPostWithOwnState extends CurlPost
+{
+    private int $timeout = 99;
+
+    public function __construct(private string $label)
+    {
+        parent::__construct('https://over.ride/some/path', 10);
+    }
+
+    public function getLabel(): string
+    {
+        return $this->label;
+    }
+
+    public function getOwnTimeout(): int
+    {
+        return $this->timeout;
+    }
+}
+
+/**
  * @internal
  */
 #[CoversClass(CurlPost::class)]
@@ -175,6 +198,35 @@ class CurlPostTest extends TestCase
 
         $restored = unserialize(serialize($pc));
         $this->assertInstanceOf(CurlPost::class, $restored);
+
+        $this->assertSame('RESPONSEBODY', $pc->submit(new RequestParameters('secret', 'response2')));
+        $this->assertSame(1, CurlPostGlobalState::$initCount);
+
+        CurlPostGlobalState::$initUrl = null;
+        CurlPostGlobalState::$setoptArrayOptions = null;
+        $this->assertSame('RESPONSEBODY', $restored->submit(new RequestParameters('secret', 'response3')));
+
+        $this->assertSame(2, CurlPostGlobalState::$initCount);
+        $this->assertSame('https://over.ride/some/path', CurlPostGlobalState::$initUrl);
+        $this->assertIsArray(CurlPostGlobalState::$setoptArrayOptions);
+        $this->assertSame(10, CurlPostGlobalState::$setoptArrayOptions[CURLOPT_TIMEOUT]);
+    }
+
+    #[RequiresPhpExtension('curl')]
+    public function testSerializingASubclassKeepsItsPrivateProperties(): void
+    {
+        CurlPostGlobalState::$initReturnsRealHandle = true;
+
+        $pc = new CurlPostWithOwnState('label');
+        $this->assertSame('RESPONSEBODY', $pc->submit(new RequestParameters('secret', 'response1')));
+
+        $restored = unserialize(serialize($pc));
+        $this->assertInstanceOf(CurlPostWithOwnState::class, $restored);
+        $this->assertSame('label', $restored->getLabel());
+        $this->assertSame(99, $restored->getOwnTimeout());
+
+        CurlPostGlobalState::$initUrl = null;
+        CurlPostGlobalState::$setoptArrayOptions = null;
         $this->assertSame('RESPONSEBODY', $restored->submit(new RequestParameters('secret', 'response2')));
 
         $this->assertSame(2, CurlPostGlobalState::$initCount);

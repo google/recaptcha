@@ -93,7 +93,10 @@ class CurlPost implements RequestMethod
      */
     public function __serialize(): array
     {
-        return ['handle' => null] + get_object_vars($this);
+        $vars = get_mangled_object_vars($this);
+        $vars["\0".self::class."\0handle"] = null;
+
+        return $vars;
     }
 
     /**
