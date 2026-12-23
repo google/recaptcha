@@ -61,7 +61,7 @@ class Post implements RequestMethod
     /**
      * Timeout (in seconds) for the HTTP stream context.
      */
-    private int $timeout;
+    private int $timeout = 60;
 
     /**
      * Only needed if you want to override the defaults.

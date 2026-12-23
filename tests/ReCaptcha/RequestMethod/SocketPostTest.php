@@ -469,6 +469,26 @@ class SocketPostTest extends TestCase
         ];
     }
 
+    public function testUnserializingAClientStoredBy200UsesTheDefaultTimeout(): void
+    {
+        SocketPostGlobalState::$streamResponses = [
+            "HTTP/1.0 200 OK\r\n",
+            "\r\n",
+            'RESPONSEBODY',
+        ];
+
+        // What serialize(new SocketPost()) produced on 2.0.0, where the class had no timeout property yet.
+        $stored = "O:34:\"ReCaptcha\\RequestMethod\\SocketPost\":1:{s:49:\"\0ReCaptcha\\RequestMethod\\SocketPost\0siteVerifyUrl\";s:47:\"https://www.google.com/recaptcha/api/siteverify\";}";
+
+        $restored = unserialize($stored);
+        $this->assertInstanceOf(SocketPost::class, $restored);
+        $this->assertSame('RESPONSEBODY', $restored->submit(new RequestParameters('secret', 'response')));
+
+        $this->assertSame('tls://www.google.com:443', SocketPostGlobalState::$socketAddress);
+        $this->assertSame(60.0, SocketPostGlobalState::$socketTimeout);
+        $this->assertSame(60, SocketPostGlobalState::$streamTimeoutSeconds);
+    }
+
     #[DataProvider('nonPositiveTimeoutProvider')]
     public function testNonPositiveTimeoutReturnsError(int $timeout): void
     {

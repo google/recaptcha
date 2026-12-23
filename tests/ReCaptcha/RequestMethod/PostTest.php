@@ -115,6 +115,19 @@ class PostTest extends TestCase
         $this->assertSame(1, $this->runcount, 'The assertion was ran');
     }
 
+    public function testUnserializingAClientStoredBy200UsesTheDefaultTimeout(): void
+    {
+        // What serialize(new Post()) produced on 2.0.0, where the class had no timeout property yet.
+        $stored = "O:28:\"ReCaptcha\\RequestMethod\\Post\":1:{s:43:\"\0ReCaptcha\\RequestMethod\\Post\0siteVerifyUrl\";s:47:\"https://www.google.com/recaptcha/api/siteverify\";}";
+
+        $restored = unserialize($stored);
+        $this->assertInstanceOf(Post::class, $restored);
+
+        self::$assert = [$this, 'httpContextOptionsCallback'];
+        $restored->submit($this->parameters);
+        $this->assertSame(1, $this->runcount, 'The assertion was ran');
+    }
+
     public function testCustomTimeout(): void
     {
         $req = new Post(null, 10);
