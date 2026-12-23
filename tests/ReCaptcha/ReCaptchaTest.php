@@ -350,6 +350,10 @@ class ReCaptchaTest extends TestCase
             'negative int' => [-1],
             'negative string' => ['-5'],
             'non-numeric string' => ['invalid'],
+            'NAN' => [NAN],
+            'INF' => [INF],
+            '-INF' => [-INF],
+            'overflow string' => ['1e309'],
         ];
     }
 

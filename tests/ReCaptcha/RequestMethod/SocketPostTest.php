@@ -627,6 +627,31 @@ class SocketPostTest extends TestCase
         $this->assertFalse($socket->fsockopen('ssl://www.google.com', 443, $errno, $errstr, 30));
         $this->assertFalse(is_resource($mem));
     }
+
+    public function testSocketWrapperSkipsStreamSetTimeoutWhenTimeoutIsInfinite()
+    {
+        $mem = fopen('php://memory', 'r+');
+        $setTimeoutCalled = false;
+        self::$mockStreamSocketClient = static function ($address, &$errno, &$errstr) use ($mem) {
+            $errno = 0;
+            $errstr = '';
+
+            return $mem;
+        };
+        self::$mockStreamSetTimeout = static function () use (&$setTimeoutCalled) {
+            $setTimeoutCalled = true;
+
+            return true;
+        };
+
+        $socket = new Socket();
+        $errno = 0;
+        $errstr = '';
+        $this->assertSame($mem, $socket->fsockopen('ssl://www.google.com', 443, $errno, $errstr, INF));
+        $this->assertFalse($setTimeoutCalled);
+
+        $socket->fclose();
+    }
 }
 
 function stream_socket_client($address, &$error_code = null, &$error_message = null, $timeout = null, $flags = STREAM_CLIENT_CONNECT, $context = null)

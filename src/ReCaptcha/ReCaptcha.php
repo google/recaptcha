@@ -241,7 +241,7 @@ class ReCaptcha
         if (isset($this->timeoutSeconds)) {
             $challengeTs = self::parseChallengeTimestamp($initialResponse->getChallengeTs());
 
-            if (null === $challengeTs || $challengeTs <= 0 || !is_numeric($this->timeoutSeconds) || $this->timeoutSeconds < 0 || time() - $challengeTs > $this->timeoutSeconds) {
+            if (null === $challengeTs || $challengeTs <= 0 || !is_numeric($this->timeoutSeconds) || !is_finite((float) $this->timeoutSeconds) || $this->timeoutSeconds < 0 || time() - $challengeTs > $this->timeoutSeconds) {
                 $validationErrors[] = self::E_CHALLENGE_TIMEOUT;
             }
         }

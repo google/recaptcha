@@ -91,7 +91,7 @@ class Socket
         }
 
         if (false != $this->handle && 0 === $errno && '' === $errstr) {
-            if ($effectiveTimeout > 0) {
+            if (is_finite($effectiveTimeout) && $effectiveTimeout > 0) {
                 $seconds = (int) floor($effectiveTimeout);
                 $microseconds = (int) round(($effectiveTimeout - $seconds) * 1000000);
                 if ($microseconds >= 1000000) {
