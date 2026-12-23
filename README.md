@@ -75,14 +75,14 @@ own autoloader or require the needed files directly in your code.
 
 ## Upgrading from 1.x
 
-The `1.x` series is end-of-life (maintenance and security fixes only). Active
-development is on `2.x` (PHP `>= 8.4`).
+The `1.x` series is end-of-life and no longer receives active updates. Active
+development is on `2.x` (PHP `>=8.4`).
 
-**Applications on PHP `>= 8.4` (`1.4.x` / `1.5.x`):** Upgrading is typically
-drop-in:
+**Applications on PHP `>=8.4` (`1.3.x` - `1.5.x`):** Upgrading is typically
+drop-in (use `^2.4` to require the latest minor release):
 
 ```sh
-composer require google/recaptcha:^2.4
+composer require google/recaptcha "^2.0"
 ```
 
 **Libraries and framework bundles supporting PHP `8.0` to `8.3` alongside
@@ -98,14 +98,21 @@ composer require google/recaptcha:^2.4
 
 **Breaking changes between `1.x` and `2.x`:**
 
-- Requires PHP `>= 8.4` with `declare(strict_types=1)` and strict parameter and
-  return types.
-- `Response` and `RequestParameters` are `readonly` classes.
+- Requires PHP `>=8.4` (raised from `>=8.0` in `1.4.0`) with
+  `declare(strict_types=1)` and strict parameter and return types. Custom
+  `RequestMethod` implementations must declare
+  `submit(RequestParameters $params): string`, and
+  `ReCaptcha::verify(string $response, ...)` rejects `null` (coalesce nullable
+  inputs such as `$_POST[...] ?? ''`).
+- `Response` and `RequestParameters` are `readonly` classes (`Response` cannot
+  be mocked with PHPUnit's `createMock()`; instantiate `new Response(...)`
+  directly or mock `RequestMethod`).
 - Internal `RequestMethod\Curl` and `RequestMethod\Socket` wrapper classes were
   removed (`CurlPost` and `SocketPost` constructors now take
   `(?string $siteVerifyUrl = null, int $timeout = 60)`).
-- `ReCaptcha::verify()` defaults to `CurlPost` when `ext-curl` is available
-  (falling back to `Post` otherwise).
+- When upgrading from `1.3.x` or earlier, `ReCaptcha::__construct()` defaults
+  to `CurlPost` when `ext-curl` is available (changed from `Post` in `1.4.2`;
+  see [Alternate request methods](#alternate-request-methods)).
 
 ## Usage
 
