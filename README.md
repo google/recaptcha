@@ -170,8 +170,12 @@ implements `\JsonSerializable` and exposes the following methods:
 | `getApkPackageName()` | `string` | Android APK package name (legacy SafetyNet only) |
 | `toArray()` | `array` | Associative array representation (also returned by `jsonSerialize()`) |
 
-Library-generated error code constants are defined on `ReCaptcha` (for example
-`ReCaptcha::E_HOSTNAME_MISMATCH`), and can be tested with
+Error code constants are defined on `ReCaptcha` for both library-generated
+checks (for example `ReCaptcha::E_HOSTNAME_MISMATCH`) and official `siteverify`
+API errors (`ReCaptcha::E_MISSING_INPUT_SECRET`,
+`ReCaptcha::E_INVALID_INPUT_SECRET`, `ReCaptcha::E_MISSING_INPUT_RESPONSE`,
+`ReCaptcha::E_INVALID_INPUT_RESPONSE`, `ReCaptcha::E_BAD_REQUEST`, and
+`ReCaptcha::E_TIMEOUT_OR_DUPLICATE`), and can be tested with
 `$resp->hasErrorCode(\ReCaptcha\ReCaptcha::E_HOSTNAME_MISMATCH)`.
 
 ### Service behavior and local testing notes
@@ -179,11 +183,9 @@ Library-generated error code constants are defined on `ReCaptcha` (for example
 - **Over-quota fail-open (v3 / Essentials):** On keys without billing enabled,
   exceeding the 10,000 assessments/month free tier causes `siteverify` to fail
   open with `"success": true`, a static `"score": 0.9`, and an over-quota entry
-  in the JSON `"error-codes"` field. In `v2.3.0`, `Response::fromJson()`
-  discards `"error-codes"` when `"success"` is `true` (preserving them in
-  `getErrorCodes()` is tracked in
-  [#659](https://github.com/google/recaptcha/issues/659)), so monitor quota
-  usage in Google Cloud Console.
+  in the JSON `"error-codes"` field. `Response::fromJson()` preserves
+  `"error-codes"` in `getErrorCodes()` even when `isSuccess()` is `true`, so
+  inspect `getErrorCodes()` and monitor quota usage in Google Cloud Console.
 - **Local development and test keys:** Register `localhost` on your key for
   local testing (or configure an allowlist in development). Official v2 test
   keys return `hostname: testkey.google.com`.
@@ -213,7 +215,7 @@ $recaptcha = new \ReCaptcha\ReCaptcha($secret, new \ReCaptcha\RequestMethod\Curl
 // Explicit file_get_contents() stream transport
 $recaptcha = new \ReCaptcha\ReCaptcha($secret, new \ReCaptcha\RequestMethod\Post());
 
-// Explicit fsockopen() TLS socket transport
+// Explicit stream_socket_client() TLS socket transport
 $recaptcha = new \ReCaptcha\ReCaptcha($secret, new \ReCaptcha\RequestMethod\SocketPost());
 ```
 

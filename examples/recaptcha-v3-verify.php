@@ -69,7 +69,7 @@ if (('' === $siteKey || '' === $secret) && is_readable(__DIR__.'/config.php')) {
 }
 
 if ('' === trim($siteKey) || '' === trim($secret)) {
-    echo json_encode(new Response(false, ['missing-input-secret']));
+    echo json_encode(new Response(false, [ReCaptcha::E_MISSING_INPUT_SECRET]));
 
     return;
 }

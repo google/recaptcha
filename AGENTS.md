@@ -37,7 +37,7 @@ When preparing a new release (`X.Y.Z`):
 1. Update `ReCaptcha::VERSION` (`public const VERSION = 'php_X.Y.Z';`) in [`src/ReCaptcha/ReCaptcha.php`](src/ReCaptcha/ReCaptcha.php).
 2. Update `- Version: X.Y.Z` in [`README.md`](README.md).
 3. If starting a new minor/major series, update `extra.branch-alias.dev-main` in [`composer.json`](composer.json), run `composer update --lock`, and update the series references in Section 2 of [`AGENTS.md`](AGENTS.md).
-4. Run all quality gates (`composer validate --strict`, `composer audit`, `composer run lint`, `composer run phpstan`, `composer run test`).
+4. Run all quality gates (`composer validate --strict`, `composer audit --locked`, `composer run lint`, `composer run phpstan`, `composer run test`).
 5. Tag `X.Y.Z` on the target branch and publish structured GitHub Release notes (`Overview`, `Breaking Changes` if major, `Bug Fixes` / `What's Changed`, `Compatibility & Upgrade Guide`, and `Full Changelog` compare link).
 
 ---
@@ -55,37 +55,37 @@ src/
     └── RequestMethod/
         ├── CurlPost.php               # Default transport when ext-curl is available
         ├── Post.php                   # Fallback transport using file_get_contents() + stream context
-        └── SocketPost.php             # Fallback transport using fsockopen() TLS sockets
+        └── SocketPost.php             # Fallback transport using stream_socket_client('tls://...')
 ```
 
 ### Key Invariants
 1. **No Exceptions on Network or Validation Failures**:
    - `ReCaptcha::__construct()` throws `\RuntimeException` if `$secret` is empty (`''`), and PHP throws `\TypeError` if invalid types are passed under `strict_types=1`.
    - `ReCaptcha::verify()` and `RequestMethod::submit()` **never throw** on network errors, malformed JSON, or failed verification checks. Instead, transports return synthetic JSON error payloads (`E_CONNECTION_FAILED`, `E_BAD_RESPONSE`), `Response::fromJson()` returns `E_INVALID_JSON` or `E_UNKNOWN_ERROR`, and `ReCaptcha::verify()` returns a `Response` with `isSuccess() === false` and populated `getErrorCodes()`.
-2. **Secret Handling (`v2.2`-`v2.3`)**:
+2. **Secret Handling (`v2.1`-`v2.3`)**:
    - `ReCaptcha::__construct()` and `RequestParameters::__construct()` mark `$secret` with `#[\SensitiveParameter]`, and both classes implement `__debugInfo()` using `\SensitiveParameterValue` so `$secret` is kept out of stack traces, `var_dump()`, and `print_r()`.
    - `serialize()` and `var_export()` remain unchanged to preserve `2.x` serialization compatibility.
-3. **Transport Security & Resource Management (`v2.1`-`v2.3`)**:
-   - **TLS Verification**: Keep peer verification enabled across all transports (`CURLOPT_SSL_VERIFYPEER => true` and `CURLOPT_SSL_VERIFYHOST => 2` in `CurlPost`; `verify_peer => true` and `verify_peer_name => true` in `Post`; `ssl://` in `SocketPost`).
-   - **Redirect & URL Hardening**: `Post` sets `follow_location => 0` so HTTP `307`/`308` redirects cannot forward the POST body carrying `$secret`. `SocketPost` rejects non-HTTPS URLs and any URL containing CR, LF, or NUL (`[\r\n\0]`).
+3. **Transport Security & Resource Management (`v2.1+`)**:
+   - **TLS Verification**: Keep peer verification and TLS 1.2/1.3 enabled across all transports (`CURLOPT_SSL_VERIFYPEER => true`, `CURLOPT_SSL_VERIFYHOST => 2`, and `CURLOPT_SSLVERSION => CURL_SSLVERSION_TLSv1_2` in `CurlPost`; `verify_peer => true`, `verify_peer_name => true`, `allow_self_signed => false`, and `STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT` in `Post` and `SocketPost` over `tls://`, with `SNI_enabled => true` in `SocketPost`).
+   - **Redirect & URL Hardening**: `CurlPost` sets `CURLOPT_FOLLOWLOCATION => false` and `Post` sets `follow_location => 0` with `max_redirects => 1` so HTTP `307`/`308` redirects cannot forward the POST body carrying `$secret`. `SocketPost` requires an `https` scheme and rejects URLs containing control/whitespace bytes (`[\x00-\x20\x7f]`), userinfo (`user`/`pass`), or invalid ports outside `1..65535`.
    - **Error Handler Suppression**: `Post` and `SocketPost` wrap stream/socket operations in a scoped `set_error_handler()` (restored in `finally`) that suppresses only `E_WARNING | E_NOTICE` while forwarding other levels (such as deprecations) to any previous handler.
-   - **Configurable Timeouts**: All 3 transports accept `int $timeout = 60` seconds and fail closed with `E_CONNECTION_FAILED` on negative timeouts (`CurlPost` enforces total `CURLOPT_TIMEOUT`/`CURLOPT_CONNECTTIMEOUT`; `Post` and `SocketPost` apply per-read stream timeouts).
-   - **HTTP 200 Status Validation**: All 3 transports verify an HTTP `200` status code and return synthetic `E_BAD_RESPONSE` JSON otherwise.
+   - **Configurable Timeouts & Response Size Cap**: All 3 transports accept `int $timeout = 60` seconds, fail closed with `E_CONNECTION_FAILED` on non-positive timeouts (`<= 0`), and cap response bodies at 64 KiB (`MAX_RESPONSE_BYTES`). `CurlPost` enforces total `CURLOPT_TIMEOUT`/`CURLOPT_CONNECTTIMEOUT`; `Post` and `SocketPost` apply per-read stream timeouts (`SocketPost` checks `stream_get_meta_data($handle)['timed_out']`).
+   - **HTTP 200 Status Validation**: All 3 transports verify an HTTP `200` status code and return synthetic `E_BAD_RESPONSE` JSON otherwise (`Post` clears stale headers with `http_clear_last_response_headers()` before each request).
    - **Resource Cleanup & Handle Reuse**:
-     - `CurlPost` lazily initializes and reuses its `CurlHandle` across requests, resets `$handle = null` in `__clone()`, and does **not** call `curl_close()` (`curl_close()` is a no-op since PHP 8.0 and deprecated in PHP 8.5; `CurlHandle` closes automatically when out of scope).
-     - `SocketPost` calls `fclose($handle)` on every exit path once `fsockopen()` returns a valid handle (including when `stream_set_timeout()` or `fwrite()` fails).
+     - `CurlPost` lazily initializes and reuses its `CurlHandle` across requests, resets `$handle = null` in `__clone()`, nulls `$handle` in `__serialize()` so instances remain serializable after a request, clears `CURLOPT_POSTFIELDS` in `finally`, and does **not** call `curl_close()` (`curl_close()` is a no-op since PHP 8.0 and deprecated in PHP 8.5; `CurlHandle` closes automatically when out of scope).
+     - `SocketPost` calls `fclose($handle)` in `finally` on every exit path once `stream_socket_client('tls://...')` returns a valid handle (including when `stream_set_timeout()` or `fwrite()` fails).
 
 ---
 
 ## 4. Testing Architecture & Conventions
 
 - **100% Code Coverage**:
-  - The test suite in `tests/ReCaptcha/` maintains **100% line, method, and class coverage** across `src/ReCaptcha/`. Any new code or branch in `src/` MUST have corresponding unit tests maintaining 100% coverage.
+  - The test suite in `tests/ReCaptcha/` maintains **100% statement and method coverage** across `src/ReCaptcha/`, enforced in CI by checking `build/logs/clover.xml` on every push and pull request. Any new code or branch in `src/` MUST have corresponding unit tests maintaining 100% coverage.
 - **Strict PHPUnit 13 Metadata**:
-  - [`phpunit.xml.dist`](phpunit.xml.dist) enables `beStrictAboutCoverageMetadata="true"`, `beStrictAboutOutputDuringTests="true"`, and `failOn*` (`Warning`, `Risky`, `Deprecation`, `Notice`, `EmptyTestSuite`).
+  - [`phpunit.xml.dist`](phpunit.xml.dist) enables `failOnAllIssues="true"`, `displayDetailsOnAllIssues="true"`, `requireCoverageMetadata="true"`, `beStrictAboutCoverageMetadata="true"`, and `beStrictAboutOutputDuringTests="true"`.
   - Every test class MUST declare explicit `#[CoversClass(...)]` and `#[UsesClass(...)]` PHPUnit attributes (never `@coversNothing`).
 - **Namespace-Scoped Function Mocking**:
-  - Because `CurlPost`, `Post`, `SocketPost`, and `ReCaptcha` call unqualified PHP built-in functions (`function_exists`, `curl_init`, `curl_setopt_array`, `curl_exec`, `curl_getinfo`, `file_get_contents`, `http_get_last_response_headers`, `fsockopen`, `fwrite`, `stream_get_contents`, `stream_set_timeout`, `fclose`) from within the `ReCaptcha` or `ReCaptcha\RequestMethod` namespaces, tests intercept these calls by defining namespace-scoped functions backed by static state classes (`GlobalState`, `CurlPostGlobalState`, `PostTest::$assert`, `SocketPostGlobalState`).
+  - Because `CurlPost`, `Post`, `SocketPost`, and `ReCaptcha` call unqualified PHP built-in functions (`function_exists`, `curl_init`, `curl_setopt_array`, `curl_exec`, `curl_getinfo`, `file_get_contents`, `http_clear_last_response_headers`, `http_get_last_response_headers`, `stream_socket_client`, `fwrite`, `stream_get_contents`, `stream_get_meta_data`, `stream_set_timeout`, `fclose`) from within the `ReCaptcha` or `ReCaptcha\RequestMethod` namespaces, tests intercept these calls by defining namespace-scoped functions backed by static state classes (`GlobalState`, `CurlPostGlobalState`, `PostTest::$assert`, `SocketPostGlobalState`). The `*GlobalState` helpers live in dedicated PSR-4 files under `tests/ReCaptcha/` and `tests/ReCaptcha/RequestMethod/`.
   - Always reset static mock state in `setUp()` or `tearDown()`.
   - In `src/`, do **not** prefix those mocked built-in functions with a leading backslash (`\curl_exec`, `\file_get_contents`, etc.), as doing so bypasses namespace lookup and breaks the unit test mocks.
 
@@ -100,7 +100,7 @@ Before creating a commit or opening a pull request, run all five checks locally 
 composer validate --strict
 
 # 2. Check for known security vulnerabilities in dependencies
-composer audit
+composer audit --locked
 
 # 3. Check code formatting and strict_types enforcement (PHP-CS-Fixer)
 composer run lint
