@@ -107,6 +107,14 @@ class Response
         $this->hostname = $hostname;
         $this->challengeTs = $challengeTs;
         $this->apkPackageName = $apkPackageName;
+        if (null !== $score) {
+            if (is_numeric($score)) {
+                $floatScore = (float) $score;
+                $score = is_finite($floatScore) ? $floatScore : null;
+            } else {
+                $score = null;
+            }
+        }
         $this->score = $score;
         $this->action = $action;
         $this->errorCodes = $errorCodes;
@@ -121,24 +129,40 @@ class Response
      */
     public static function fromJson($json)
     {
-        $responseData = json_decode($json, true);
-
-        if (!$responseData) {
+        if (!is_string($json)) {
             return new Response(false, [ReCaptcha::E_INVALID_JSON]);
         }
 
-        $hostname = $responseData['hostname'] ?? '';
-        $challengeTs = $responseData['challenge_ts'] ?? '';
-        $apkPackageName = $responseData['apk_package_name'] ?? '';
-        $score = isset($responseData['score']) ? floatval($responseData['score']) : null;
-        $action = $responseData['action'] ?? '';
+        $responseData = json_decode($json, false, 16);
 
-        if (isset($responseData['success']) && true == $responseData['success']) {
-            return new Response(true, [], $hostname, $challengeTs, $apkPackageName, $score, $action);
+        if (!$responseData instanceof \stdClass) {
+            return new Response(false, [ReCaptcha::E_INVALID_JSON]);
         }
 
+        $responseData = get_object_vars($responseData);
+        $hostname = isset($responseData['hostname']) && is_string($responseData['hostname']) ? $responseData['hostname'] : '';
+        $challengeTs = isset($responseData['challenge_ts']) && is_string($responseData['challenge_ts']) ? $responseData['challenge_ts'] : '';
+        $apkPackageName = isset($responseData['apk_package_name']) && is_string($responseData['apk_package_name']) ? $responseData['apk_package_name'] : '';
+        $score = null;
+        if (isset($responseData['score']) && is_numeric($responseData['score'])) {
+            $parsedScore = (float) $responseData['score'];
+            if (is_finite($parsedScore)) {
+                $score = $parsedScore;
+            }
+        }
+        $action = isset($responseData['action']) && is_string($responseData['action']) ? $responseData['action'] : '';
+
+        $errorCodes = [];
         if (isset($responseData['error-codes']) && is_array($responseData['error-codes'])) {
-            return new Response(false, $responseData['error-codes'], $hostname, $challengeTs, $apkPackageName, $score, $action);
+            $errorCodes = array_values(array_filter($responseData['error-codes'], 'is_string'));
+        }
+
+        if (isset($responseData['success']) && true === $responseData['success']) {
+            return new Response(true, $errorCodes, $hostname, $challengeTs, $apkPackageName, $score, $action);
+        }
+
+        if ([] !== $errorCodes) {
+            return new Response(false, $errorCodes, $hostname, $challengeTs, $apkPackageName, $score, $action);
         }
 
         return new Response(false, [ReCaptcha::E_UNKNOWN_ERROR], $hostname, $challengeTs, $apkPackageName, $score, $action);

@@ -85,11 +85,11 @@ class ResponseTest extends TestCase
             ],
             [
                 '{"success": true, "error-codes": ["test"]}',
-                true, [], null, null, null, null, null,
+                true, ['test'], null, null, null, null, null,
             ],
             [
                 '{"success": true, "error-codes": ["test"], "hostname": "google.com"}',
-                true, [], 'google.com', null, null, null, null,
+                true, ['test'], 'google.com', null, null, null, null,
             ],
             [
                 '{"success": false}',
@@ -141,7 +141,7 @@ class ResponseTest extends TestCase
         $this->assertEquals($timestamp, $response->getChallengeTs());
     }
 
-    public function TestGetApkPackageName()
+    public function testGetApkPackageName()
     {
         $apk = 'apk';
         $response = new Response(true, [], 'hostname', 'timestamp', 'apk');
@@ -175,5 +175,120 @@ class ResponseTest extends TestCase
             'action' => 'homepage',
         ];
         $this->assertEquals($expected, $response->toArray());
+    }
+
+    #[DataProvider('provideInvalidJson')]
+    public function testFromJsonRejectsInvalidOrNonObjectJson($json)
+    {
+        $response = Response::fromJson($json);
+        $this->assertFalse($response->isSuccess());
+        $this->assertSame([ReCaptcha::E_INVALID_JSON], $response->getErrorCodes());
+    }
+
+    public static function provideInvalidJson()
+    {
+        return [
+            'empty string' => [''],
+            'malformed json' => ['BAD JSON'],
+            'empty array' => ['[]'],
+            'indexed array' => ['[1, 2, 3]'],
+            'string scalar' => ['"true"'],
+            'int scalar' => ['123'],
+            'bool true scalar' => ['true'],
+            'bool false scalar' => ['false'],
+            'null scalar' => ['null'],
+            'non-string input' => [null],
+            'exceeds max depth' => [str_repeat('{"a":', 20).'1'.str_repeat('}', 20)],
+        ];
+    }
+
+    #[DataProvider('provideNonStrictSuccess')]
+    public function testFromJsonRequiresStrictTrueSuccess($json)
+    {
+        $response = Response::fromJson($json);
+        $this->assertFalse($response->isSuccess());
+        $this->assertSame([ReCaptcha::E_UNKNOWN_ERROR], $response->getErrorCodes());
+    }
+
+    public static function provideNonStrictSuccess()
+    {
+        return [
+            'string false' => ['{"success": "false"}'],
+            'string true' => ['{"success": "true"}'],
+            'integer one' => ['{"success": 1}'],
+            'non-empty array' => ['{"success": ["yes"]}'],
+            'empty object' => ['{}'],
+        ];
+    }
+
+    public function testFromJsonPreservesFilteredErrorCodesOnSuccess()
+    {
+        $response = Response::fromJson('{"success": true, "error-codes": ["over-quota", 123, null, ["nested"], "another-code"]}');
+        $this->assertTrue($response->isSuccess());
+        $this->assertSame(['over-quota', 'another-code'], $response->getErrorCodes());
+    }
+
+    #[DataProvider('provideEmptyErrorCodesOnFailure')]
+    public function testFromJsonFallsBackToUnknownErrorWhenFilteredErrorCodesEmpty($json)
+    {
+        $response = Response::fromJson($json);
+        $this->assertFalse($response->isSuccess());
+        $this->assertSame([ReCaptcha::E_UNKNOWN_ERROR], $response->getErrorCodes());
+    }
+
+    public static function provideEmptyErrorCodesOnFailure()
+    {
+        return [
+            'empty array' => ['{"success": false, "error-codes": []}'],
+            'only non-string entries' => ['{"success": false, "error-codes": [123, null, true, []]}'],
+            'non-array error-codes' => ['{"success": false, "error-codes": "timeout-or-duplicate"}'],
+        ];
+    }
+
+    public function testFromJsonValidatesFieldTypesAndFiniteScore()
+    {
+        $response = Response::fromJson('{"success": true, "hostname": ["bad"], "challenge_ts": 123, "apk_package_name": true, "action": {}, "score": "not-numeric"}');
+        $this->assertTrue($response->isSuccess());
+        $this->assertSame('', $response->getHostname());
+        $this->assertSame('', $response->getChallengeTs());
+        $this->assertSame('', $response->getApkPackageName());
+        $this->assertNull($response->getScore());
+        $this->assertSame('', $response->getAction());
+    }
+
+    #[DataProvider('provideNonFiniteScores')]
+    public function testFromJsonNormalizesNonFiniteScoreToNull($json)
+    {
+        $response = Response::fromJson($json);
+        $this->assertTrue($response->isSuccess());
+        $this->assertNull($response->getScore());
+    }
+
+    public static function provideNonFiniteScores()
+    {
+        return [
+            'overflow float literal' => ['{"success": true, "score": 1e309}'],
+            'overflow numeric string' => ['{"success": true, "score": "1e309"}'],
+            'negative overflow numeric string' => ['{"success": true, "score": "-1e309"}'],
+            'boolean score' => ['{"success": true, "score": true}'],
+        ];
+    }
+
+    #[DataProvider('provideConstructorNonFiniteScores')]
+    public function testConstructorNormalizesNonFiniteOrInvalidScoreToNull($score)
+    {
+        $response = new Response(true, [], '', '', '', $score);
+        $this->assertNull($response->getScore());
+    }
+
+    public static function provideConstructorNonFiniteScores()
+    {
+        return [
+            'INF' => [INF],
+            '-INF' => [-INF],
+            'NAN' => [NAN],
+            'overflow string' => ['1e309'],
+            'non-numeric string' => ['abc'],
+        ];
     }
 }

@@ -39,6 +39,8 @@ namespace ReCaptcha\RequestMethod;
 
 /**
  * Convenience wrapper around the cURL functions to allow mocking.
+ *
+ * @deprecated since 1.6.0; the 1.x series is end-of-life. Upgrade to google/recaptcha ^2.4 (PHP >=8.4).
  */
 class Curl
 {

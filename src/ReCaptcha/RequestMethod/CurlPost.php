@@ -50,6 +50,11 @@ use ReCaptcha\RequestParameters;
 class CurlPost implements RequestMethod
 {
     /**
+     * Maximum response body size in bytes (64 KiB).
+     */
+    private const MAX_RESPONSE_BYTES = 65536;
+
+    /**
      * Curl connection to the reCAPTCHA service.
      *
      * @var Curl
@@ -85,6 +90,9 @@ class CurlPost implements RequestMethod
     public function submit(RequestParameters $params)
     {
         $handle = $this->curl->init($this->siteVerifyUrl);
+        if (false === $handle) {
+            return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
+        }
 
         $options = [
             CURLOPT_POST => true,
@@ -95,17 +103,28 @@ class CurlPost implements RequestMethod
             CURLINFO_HEADER_OUT => false,
             CURLOPT_HEADER => false,
             CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+            CURLOPT_SSLVERSION => CURL_SSLVERSION_TLSv1_2,
+            CURLOPT_CONNECTTIMEOUT => 60,
             CURLOPT_TIMEOUT => 60,
+            CURLOPT_MAXFILESIZE => self::MAX_RESPONSE_BYTES,
         ];
-        $this->curl->setoptArray($handle, $options);
+        if (false === $this->curl->setoptArray($handle, $options)) {
+            return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
+        }
 
         $response = $this->curl->exec($handle);
 
-        if (false !== $response) {
-            return $response;
+        if (!is_string($response)) {
+            return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
         }
 
-        return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
+        if ($handle instanceof \CurlHandle && 200 !== curl_getinfo($handle, CURLINFO_RESPONSE_CODE)) {
+            return '{"success": false, "error-codes": ["'.ReCaptcha::E_BAD_RESPONSE.'"]}';
+        }
+
+        return $response;
     }
 }

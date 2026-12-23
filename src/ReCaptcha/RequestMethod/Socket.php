@@ -40,6 +40,8 @@ namespace ReCaptcha\RequestMethod;
 /**
  * Convenience wrapper around native socket and file functions to allow for
  * mocking.
+ *
+ * @deprecated since 1.6.0; the 1.x series is end-of-life. Upgrade to google/recaptcha ^2.4 (PHP >=8.4).
  */
 class Socket
 {
@@ -60,10 +62,56 @@ class Socket
      */
     public function fsockopen($hostname, $port = -1, &$errno = 0, &$errstr = '', $timeout = null)
     {
-        $this->handle = fsockopen($hostname, $port, $errno, $errstr, is_null($timeout) ? ini_get('default_socket_timeout') : $timeout);
+        $effectiveTimeout = is_null($timeout) ? (float) ini_get('default_socket_timeout') : (float) $timeout;
+
+        if (is_string($hostname) && (0 === strncasecmp($hostname, 'ssl://', 6) || 0 === strncasecmp($hostname, 'tls://', 6))) {
+            $target = substr($hostname, 6);
+            if ($port > 0) {
+                $target .= ':'.$port;
+            }
+            $context = stream_context_create([
+                'ssl' => [
+                    'verify_peer' => true,
+                    'verify_peer_name' => true,
+                    'allow_self_signed' => false,
+                    'SNI_enabled' => true,
+                    'crypto_method' => STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT,
+                ],
+            ]);
+            $this->handle = stream_socket_client(
+                'tls://'.$target,
+                $errno,
+                $errstr,
+                $effectiveTimeout,
+                STREAM_CLIENT_CONNECT,
+                $context
+            );
+        } else {
+            $this->handle = fsockopen($hostname, $port, $errno, $errstr, $effectiveTimeout);
+        }
 
         if (false != $this->handle && 0 === $errno && '' === $errstr) {
+            if ($effectiveTimeout > 0) {
+                $seconds = (int) floor($effectiveTimeout);
+                $microseconds = (int) round(($effectiveTimeout - $seconds) * 1000000);
+                if ($microseconds >= 1000000) {
+                    ++$seconds;
+                    $microseconds = 0;
+                }
+                if (false === stream_set_timeout($this->handle, $seconds, $microseconds)) {
+                    fclose($this->handle);
+                    $this->handle = false;
+
+                    return false;
+                }
+            }
+
             return $this->handle;
+        }
+
+        if (is_resource($this->handle)) {
+            fclose($this->handle);
+            $this->handle = false;
         }
 
         return false;

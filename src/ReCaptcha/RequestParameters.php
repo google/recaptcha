@@ -78,12 +78,22 @@ class RequestParameters
      * @param string $remoteIp user's IP address
      * @param string $version  version of this client library
      */
-    public function __construct($secret, $response, $remoteIp = null, $version = null)
+    public function __construct(#[\SensitiveParameter] $secret, $response, $remoteIp = null, $version = null)
     {
         $this->secret = $secret;
         $this->response = $response;
         $this->remoteIp = $remoteIp;
         $this->version = $version;
+    }
+
+    /**
+     * Keep the secret out of var_dump() and print_r() output.
+     *
+     * @return array
+     */
+    public function __debugInfo()
+    {
+        return ['secret' => new \SensitiveParameterValue($this->secret)] + get_object_vars($this);
     }
 
     /**

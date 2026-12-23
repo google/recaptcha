@@ -72,4 +72,49 @@ class RequestParametersTest extends TestCase
                 'secret=SECRET&response=RESPONSE'],
         ];
     }
+
+    public function testToQueryStringIgnoresArgSeparatorOutputIni()
+    {
+        $previous = ini_set('arg_separator.output', '&amp;');
+
+        try {
+            $params = new RequestParameters('SECRET', 'RESPONSE', 'REMOTEIP', 'VERSION');
+            $this->assertSame(
+                'secret=SECRET&response=RESPONSE&remoteip=REMOTEIP&version=VERSION',
+                $params->toQueryString()
+            );
+        } finally {
+            if (false !== $previous) {
+                ini_set('arg_separator.output', $previous);
+            }
+        }
+    }
+
+    public function testConstructorMarksSecretAsSensitiveParameter()
+    {
+        $reflection = new \ReflectionMethod(RequestParameters::class, '__construct');
+        $params = $reflection->getParameters();
+        $this->assertNotEmpty($params[0]->getAttributes(\SensitiveParameter::class));
+    }
+
+    public function testDebugOutputDoesNotContainSecret()
+    {
+        $params = new RequestParameters('TOP_SECRET_VALUE', 'RESPONSE', 'REMOTEIP', 'VERSION');
+
+        ob_start();
+
+        try {
+            var_dump($params);
+        } finally {
+            $dumped = (string) ob_get_clean();
+        }
+
+        foreach ([$dumped, print_r($params, true)] as $output) {
+            $this->assertStringNotContainsString('TOP_SECRET_VALUE', $output);
+            $this->assertStringContainsString('SensitiveParameterValue', $output);
+            $this->assertStringContainsString('RESPONSE', $output);
+            $this->assertStringContainsString('REMOTEIP', $output);
+            $this->assertStringContainsString('VERSION', $output);
+        }
+    }
 }

@@ -35,9 +35,9 @@
  */
 
 spl_autoload_register(function ($class) {
-    if ('ReCaptcha\\' !== substr($class, 0, 10)) {
-        /* If the class does not lie under the "ReCaptcha" namespace,
-         * then we can exit immediately.
+    if (!is_string($class) || 1 !== preg_match('/^ReCaptcha(?:\x5c[A-Za-z_][A-Za-z0-9_]*)+$/D', $class)) {
+        /* If the class does not lie under the "ReCaptcha" namespace
+         * or is not a valid PHP class name, then we can exit immediately.
          */
         return;
     }
@@ -52,8 +52,8 @@ spl_autoload_register(function ($class) {
      * we look here first, so that we don't waste time searching for
      * test classes in the common case.
      */
-    $path = dirname(__FILE__).'/'.$class.'.php';
-    if (is_readable($path)) {
+    $path = __DIR__.'/'.$class.'.php';
+    if (is_file($path) && is_readable($path)) {
         require_once $path;
 
         return;
@@ -62,8 +62,8 @@ spl_autoload_register(function ($class) {
     /* If we didn't find what we're looking for already, maybe it's
      * a test class?
      */
-    $path = dirname(__FILE__).'/../tests/'.$class.'.php';
-    if (is_readable($path)) {
+    $path = __DIR__.'/../tests/'.$class.'.php';
+    if (is_file($path) && is_readable($path)) {
         require_once $path;
     }
 });

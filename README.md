@@ -1,26 +1,36 @@
 # reCAPTCHA PHP client library
 
-
 [![Latest stable version](https://poser.pugx.org/google/recaptcha/v/stable.svg)](https://packagist.org/packages/google/recaptcha)
 [![PHP version required](https://poser.pugx.org/google/recaptcha/require/php)](https://packagist.org/packages/google/recaptcha)
 [![Coverage Status](https://coveralls.io/repos/github/google/recaptcha/badge.svg?branch=main)](https://coveralls.io/github/google/recaptcha?branch=main)
 [![Total downloads](https://poser.pugx.org/google/recaptcha/downloads.svg)](https://packagist.org/packages/google/recaptcha)
 [![License](https://poser.pugx.org/google/recaptcha/license.svg)](https://packagist.org/packages/google/recaptcha)
 
-reCAPTCHA is a free CAPTCHA service that protects websites from spam and abuse.
-This is a PHP library that wraps up the server-side verification step required
-to process responses from the reCAPTCHA service. This client supports both v2
-and v3.
+> [!WARNING]
+> **End of Life (1.x series):** `1.6.0` is the final release in the `1.x`
+> series. It backports security and correctness fixes while maintaining full
+> backwards compatibility with `1.5.2`, and no further `1.x` releases will be
+> published. Both `1.6.0` and `2.x` require PHP `>=8.4`; upgrade to
+> `google/recaptcha` `^2.4` (`composer require google/recaptcha "^2.4"`).
+
+Google Cloud reCAPTCHA protects websites from spam and abuse across Essentials,
+Standard, and Enterprise tiers, with a free tier of 10,000 assessments per
+month. This PHP library wraps the server-side `siteverify` API for existing and
+Cloud-migrated reCAPTCHA v2 and v3 keys using their legacy secret key.
 
 - reCAPTCHA: https://cloud.google.com/security/products/recaptcha
+- Cloud Console: https://console.cloud.google.com/security/recaptcha
 - This repo: https://github.com/google/recaptcha
 - Hosted demo: https://recaptcha-demo.appspot.com/
-- Version: 1.5.2
+- Version: 1.6.0
 - License: BSD, see [LICENSE](LICENSE)
 
 > [!IMPORTANT]
-> **reCAPTCHA Enterprise** is supported via the [Google Cloud Recaptcha Enterprise for
-PHP client](https://docs.cloud.google.com/php/docs/reference/cloud-recaptcha-enterprise/).
+> For **new integrations**, Android mobile apps, or Google Cloud reCAPTCHA
+> Enterprise features, use the [Google Cloud reCAPTCHA Enterprise PHP
+> client](https://github.com/googleapis/google-cloud-php-recaptcha-enterprise)
+> (`google/cloud-recaptcha-enterprise`) and the `CreateAssessment` API instead
+> of `siteverify`.
 
 ## Installation
 
@@ -29,24 +39,38 @@ PHP client](https://docs.cloud.google.com/php/docs/reference/cloud-recaptcha-ent
 Use [Composer](https://getcomposer.org) to install this library from Packagist:
 [`google/recaptcha`](https://packagist.org/packages/google/recaptcha)
 
-Run the following command from your project directory to add the dependency:
+New and upgrading projects should install the actively maintained `2.x` series:
 
 ```sh
-composer require google/recaptcha "^1.5"
+composer require google/recaptcha "^2.4"
+```
+
+If you are temporarily pinned to the final `1.x` EOL release:
+
+```sh
+composer require google/recaptcha "^1.6"
 ```
 
 Alternatively, add the dependency directly to your `composer.json` file:
 
 ```json
 "require": {
-    "google/recaptcha": "^1.5"
+    "google/recaptcha": "^2.4"
 }
 ```
 
-### Support for earlier versions of PHP
+### Supported versions
 
-From the 1.3 release support moved to PHP 8 and up. For earlier versions, you
-will need to stay with the 1.2 releases.
+Only the `2.x` release series receives active updates and fixes. `1.6.0` is the
+final end-of-life release of the `1.x` line.
+
+| Version | PHP Requirement | Supported |
+| :--- | :--- | :--- |
+| `2.x` | `>=8.4` | Yes |
+| `1.6` | `>=8.4` | Final `1.x` EOL release |
+| `1.4` - `1.5` | `>=8.4` | No |
+| `1.3` | `>=8.0` | No |
+| `1.2` and earlier | `>=5.5` | No |
 
 ### Direct download
 
@@ -65,8 +89,11 @@ own autoloader or require the needed files directly in your code.
 
 ## Usage
 
-First obtain the appropriate keys for the type of reCAPTCHA you wish to
-integrate at https://www.google.com/recaptcha/admin.
+Manage your reCAPTCHA v2 or v3 keys in the [Google Cloud
+Console](https://console.cloud.google.com/security/recaptcha). For existing or
+Cloud-migrated keys, open the key details in Cloud Console and choose **Use
+legacy key** under **Integration** to retrieve the secret key required by
+`siteverify`.
 
 Then follow the [integration guide on the developer
 site](https://developers.google.com/recaptcha/intro) to add the reCAPTCHA

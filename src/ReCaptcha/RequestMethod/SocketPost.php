@@ -49,6 +49,11 @@ use ReCaptcha\RequestParameters;
 class SocketPost implements RequestMethod
 {
     /**
+     * Maximum response body size in bytes (64 KiB).
+     */
+    private const MAX_RESPONSE_BYTES = 65536;
+
+    /**
      * Socket to the reCAPTCHA service.
      *
      * @var Socket
@@ -78,37 +83,110 @@ class SocketPost implements RequestMethod
      */
     public function submit(RequestParameters $params)
     {
+        if (!is_string($this->siteVerifyUrl) || 1 === preg_match('/[\x00-\x20\x7f]/', $this->siteVerifyUrl)) {
+            return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
+        }
+
         $errno = 0;
         $errstr = '';
         $urlParsed = parse_url($this->siteVerifyUrl);
 
-        if (false === $this->socket->fsockopen('ssl://'.$urlParsed['host'], 443, $errno, $errstr, 30)) {
+        if (
+            false === $urlParsed
+            || !isset($urlParsed['scheme'], $urlParsed['host'])
+            || 'https' !== strtolower($urlParsed['scheme'])
+            || isset($urlParsed['user'])
+            || isset($urlParsed['pass'])
+        ) {
             return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
         }
 
-        $content = $params->toQueryString();
-
-        $request = 'POST '.$urlParsed['path']." HTTP/1.0\r\n";
-        $request .= 'Host: '.$urlParsed['host']."\r\n";
-        $request .= "Content-Type: application/x-www-form-urlencoded\r\n";
-        $request .= 'Content-length: '.strlen($content)."\r\n";
-        $request .= "Connection: close\r\n\r\n";
-        $request .= $content."\r\n\r\n";
-
-        $this->socket->fwrite($request);
-        $response = '';
-
-        while (!$this->socket->feof()) {
-            $response .= $this->socket->fgets(4096);
+        $host = $urlParsed['host'];
+        $port = $urlParsed['port'] ?? 443;
+        if ($port < 1 || $port > 65535) {
+            return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
         }
 
-        $this->socket->fclose();
+        $path = $urlParsed['path'] ?? '/';
+        $requestTarget = $path.(isset($urlParsed['query']) ? '?'.$urlParsed['query'] : '');
+        $hostHeader = 443 === $port ? $host : $host.':'.$port;
 
-        if (1 !== preg_match('#^HTTP/1\.[01] 200 OK#', $response)) {
+        $content = $params->toQueryString();
+
+        $request = 'POST '.$requestTarget." HTTP/1.0\r\n";
+        $request .= 'Host: '.$hostHeader."\r\n";
+        $request .= "Content-Type: application/x-www-form-urlencoded\r\n";
+        $request .= 'Content-Length: '.strlen($content)."\r\n";
+        $request .= "Connection: close\r\n\r\n";
+        $request .= $content;
+
+        // A failed connection, write or read raises a warning or notice, which applications commonly convert into an exception.
+        // Anything else, such as a deprecation, still goes to the handler that was already installed.
+        $previous = set_error_handler(static function ($level, $message, $file, $line) use (&$previous) {
+            if (0 !== ($level & (E_WARNING | E_NOTICE))) {
+                return true;
+            }
+
+            return is_callable($previous) && false !== $previous($level, $message, $file, $line);
+        });
+
+        $connected = false;
+
+        try {
+            if (false === $this->socket->fsockopen('ssl://'.$host, $port, $errno, $errstr, 30)) {
+                return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
+            }
+
+            $connected = true;
+
+            $totalWritten = 0;
+            $requestLength = strlen($request);
+            while ($totalWritten < $requestLength) {
+                $written = $this->socket->fwrite(0 === $totalWritten ? $request : substr($request, $totalWritten));
+                if (false === $written || 0 === $written) {
+                    return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
+                }
+                if (!is_int($written)) {
+                    break;
+                }
+                $totalWritten += $written;
+            }
+
+            $response = '';
+
+            while (!$this->socket->feof()) {
+                $remaining = self::MAX_RESPONSE_BYTES - strlen($response);
+                $chunk = $this->socket->fgets(min(4096, $remaining + 1));
+                if (false === $chunk) {
+                    if (!$this->socket->feof()) {
+                        return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
+                    }
+
+                    break;
+                }
+                $response .= $chunk;
+                if (strlen($response) >= self::MAX_RESPONSE_BYTES) {
+                    $response = substr($response, 0, self::MAX_RESPONSE_BYTES);
+
+                    break;
+                }
+            }
+        } finally {
+            if ($connected) {
+                $this->socket->fclose();
+            }
+            restore_error_handler();
+        }
+
+        if (1 !== preg_match('#^HTTP/1\.[01][ \t]+200(?:[ \t]|\r?\n)#', $response)) {
             return '{"success": false, "error-codes": ["'.ReCaptcha::E_BAD_RESPONSE.'"]}';
         }
 
-        $parts = preg_split("#\n\\s*\n#Uis", $response);
+        $parts = preg_split('#\r?\n\r?\n#', $response, 2);
+
+        if (!is_array($parts) || !isset($parts[1])) {
+            return '{"success": false, "error-codes": ["'.ReCaptcha::E_BAD_RESPONSE.'"]}';
+        }
 
         return $parts[1];
     }

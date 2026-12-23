@@ -47,6 +47,11 @@ use ReCaptcha\RequestParameters;
 class Post implements RequestMethod
 {
     /**
+     * Maximum response body size in bytes (64 KiB).
+     */
+    private const MAX_RESPONSE_BYTES = 65536;
+
+    /**
      * URL for reCAPTCHA siteverify API.
      *
      * @var string
@@ -76,21 +81,57 @@ class Post implements RequestMethod
             'ssl' => [
                 'verify_peer' => true,
                 'verify_peer_name' => true,
+                'allow_self_signed' => false,
+                'crypto_method' => STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT,
             ],
             'http' => [
-                'header' => "Content-type: application/x-www-form-urlencoded\r\n",
+                'header' => "Content-Type: application/x-www-form-urlencoded\r\n",
                 'method' => 'POST',
+                // A 307 or 308 would re-send the body, which carries the secret, to wherever the redirect points.
+                'follow_location' => 0,
+                'max_redirects' => 1,
                 'content' => $params->toQueryString(),
                 'timeout' => 60,
+                'ignore_errors' => true,
             ],
         ];
         $context = stream_context_create($options);
-        $response = file_get_contents($this->siteVerifyUrl, false, $context);
 
-        if (false !== $response) {
-            return $response;
+        // A failed request raises a warning, which applications commonly convert into an exception.
+        // Anything else, such as a deprecation, still goes to the handler that was already installed.
+        $previous = set_error_handler(static function ($level, $message, $file, $line) use (&$previous) {
+            if (0 !== ($level & (E_WARNING | E_NOTICE))) {
+                return true;
+            }
+
+            return is_callable($previous) && false !== $previous($level, $message, $file, $line);
+        });
+
+        try {
+            http_clear_last_response_headers();
+            $response = file_get_contents($this->siteVerifyUrl, false, $context, 0, self::MAX_RESPONSE_BYTES);
+        } finally {
+            restore_error_handler();
         }
 
-        return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
+        if (!is_string($response)) {
+            return '{"success": false, "error-codes": ["'.ReCaptcha::E_CONNECTION_FAILED.'"]}';
+        }
+
+        $headers = http_get_last_response_headers();
+        $statusLine = null;
+        if (is_array($headers)) {
+            foreach ($headers as $header) {
+                if (str_starts_with($header, 'HTTP/')) {
+                    $statusLine = $header;
+                }
+            }
+        }
+
+        if (null !== $statusLine && 1 !== preg_match('#^HTTP/\d+(?:\.\d+)?[ \t]+200(?:[ \t]|$)#', $statusLine)) {
+            return '{"success": false, "error-codes": ["'.ReCaptcha::E_BAD_RESPONSE.'"]}';
+        }
+
+        return $response;
     }
 }
