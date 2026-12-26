@@ -136,8 +136,8 @@ injection container or persistent worker runtime:
 
 Legacy mutable counterparts (`setExpectedHostname()`, `setExpectedAction()`,
 `setScoreThreshold()`, `setChallengeTimeout()`, and
-`setExpectedApkPackageName()`) remain supported for single-use instances and
-mutate `$this` in place before returning it.
+`setExpectedApkPackageName()`) are deprecated and will be removed in `3.0.0`.
+They still work in `2.x`, but mutate `$this` in place before returning it.
 
 > [!NOTE]
 > **Transport sharing across `with*()` clones:** Cloned `ReCaptcha` instances

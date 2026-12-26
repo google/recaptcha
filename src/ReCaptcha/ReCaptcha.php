@@ -302,6 +302,8 @@ class ReCaptcha
      * @param string $hostname Expected hostname
      *
      * @return ReCaptcha Current instance for fluent interface
+     *
+     * @deprecated use withExpectedHostname() instead, this method will be removed in 3.0.0
      */
     public function setExpectedHostname(string $hostname): self
     {
@@ -330,6 +332,8 @@ class ReCaptcha
      * @param string $apkPackageName Expected APK package name
      *
      * @return ReCaptcha Current instance for fluent interface
+     *
+     * @deprecated use withExpectedApkPackageName() instead, this method will be removed in 3.0.0
      */
     public function setExpectedApkPackageName(string $apkPackageName): self
     {
@@ -359,6 +363,8 @@ class ReCaptcha
      * @param string $action Expected action
      *
      * @return ReCaptcha Current instance for fluent interface
+     *
+     * @deprecated use withExpectedAction() instead, this method will be removed in 3.0.0
      */
     public function setExpectedAction(string $action): self
     {
@@ -388,6 +394,8 @@ class ReCaptcha
      * @param float $threshold Expected threshold
      *
      * @return ReCaptcha Current instance for fluent interface
+     *
+     * @deprecated use withScoreThreshold() instead, this method will be removed in 3.0.0
      */
     public function setScoreThreshold(float $threshold): self
     {
@@ -416,6 +424,8 @@ class ReCaptcha
      * @param int $timeoutSeconds Maximum time (seconds) elapsed since the challenge timestamp
      *
      * @return ReCaptcha Current instance for fluent interface
+     *
+     * @deprecated use withChallengeTimeout() instead, this method will be removed in 3.0.0
      */
     public function setChallengeTimeout(int $timeoutSeconds): self
     {
