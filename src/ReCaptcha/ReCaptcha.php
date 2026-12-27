@@ -444,7 +444,7 @@ class ReCaptcha
     private static function parseChallengeTimestamp(string $challengeTs): ?int
     {
         // createFromFormat() throws on a NUL byte and takes timezone names for "P", so check the shape first.
-        if (1 !== preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:?\d{2})$/D', $challengeTs)) {
+        if (1 !== preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)$/D', $challengeTs)) {
             return null;
         }
 

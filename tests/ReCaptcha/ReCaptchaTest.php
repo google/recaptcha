@@ -489,6 +489,9 @@ class ReCaptchaTest extends TestCase
             'null byte' => [gmdate('Y-m-d\TH:i:s', time()).'Z\u0000'],
             'timezone name' => [gmdate('Y-m-d\TH:i:s', time()).'UTC'],
             'offset without minutes' => [gmdate('Y-m-d\TH:i:s', time()).'+00'],
+            'offset hours out of range' => [gmdate('Y-m-d\TH:i:s', time()).'-24:00'],
+            'offset minutes out of range' => [gmdate('Y-m-d\TH:i:s', time()).'-00:60'],
+            'offset hours and minutes out of range' => [gmdate('Y-m-d\TH:i:s', time()).'-99:99'],
         ];
     }
 
