@@ -304,6 +304,7 @@ class ReCaptchaTest extends TestCase
         return [
             'UTC Z' => [gmdate('Y-m-d\TH:i:s\Z', $now)],
             'numeric offset' => [new \DateTimeImmutable('@'.$now)->setTimezone(new \DateTimeZone('+02:00'))->format(\DateTimeInterface::ATOM)],
+            'compact numeric offset' => [gmdate('Y-m-d\TH:i:s', $now).'+0000'],
             'fractional microseconds Z' => [gmdate('Y-m-d\TH:i:s', $now).'.123456Z'],
             'fractional milliseconds Z' => [gmdate('Y-m-d\TH:i:s', $now).'.123Z'],
         ];
@@ -328,6 +329,11 @@ class ReCaptchaTest extends TestCase
             'missing timezone' => [gmdate('Y-m-d\TH:i:s', time())],
             'month name' => [gmdate('Y-M-d\TH:i:s\Z', time())],
             'overflowing date' => ['2026-02-31T00:00:00Z'],
+            'seconds overflow' => [gmdate('Y-m-d\TH:i', time()).':60Z'],
+            'null byte' => [gmdate('Y-m-d\TH:i:s', time()).'Z\u0000'],
+            'timezone name' => [gmdate('Y-m-d\TH:i:s', time()).'UTC'],
+            'offset without minutes' => [gmdate('Y-m-d\TH:i:s', time()).'+00'],
+            'trailing newline' => [gmdate('Y-m-d\TH:i:s', time()).'Z\n'],
             'epoch zero' => ['1970-01-01T00:00:00Z'],
             'pre-epoch' => ['1969-12-31T23:59:59Z'],
         ];

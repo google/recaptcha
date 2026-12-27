@@ -343,6 +343,11 @@ class ReCaptcha
      */
     private static function parseChallengeTimestamp($challengeTs)
     {
+        // createFromFormat() throws ValueError on NUL bytes and accepts timezone names for "P", so check the shape first.
+        if (1 !== preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:?\d{2})$/D', $challengeTs)) {
+            return null;
+        }
+
         foreach ([\DateTimeInterface::ATOM, 'Y-m-d\TH:i:s.uP'] as $format) {
             $parsed = \DateTimeImmutable::createFromFormat($format, $challengeTs);
             if (false !== $parsed && false === \DateTimeImmutable::getLastErrors()) {
