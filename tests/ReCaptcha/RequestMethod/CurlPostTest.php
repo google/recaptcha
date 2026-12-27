@@ -137,6 +137,9 @@ class CurlPostTest extends TestCase
 
         $this->assertCount(3, CurlPostGlobalState::$setoptCalls);
         $this->assertSame($handle, CurlPostGlobalState::$setoptCalls[0]['handle']);
+        $options = CurlPostGlobalState::$setoptCalls[0]['options'];
+        $this->assertArrayHasKey(CURLOPT_XFERINFOFUNCTION, $options);
+        unset($options[CURLOPT_XFERINFOFUNCTION]);
         $this->assertSame(
             [
                 CURLOPT_POST => true,
@@ -153,8 +156,9 @@ class CurlPostTest extends TestCase
                 CURLOPT_CONNECTTIMEOUT => 60,
                 CURLOPT_TIMEOUT => 60,
                 CURLOPT_MAXFILESIZE => 65536,
+                CURLOPT_NOPROGRESS => false,
             ],
-            CurlPostGlobalState::$setoptCalls[0]['options']
+            $options
         );
 
         $this->assertSame($handle, CurlPostGlobalState::$setoptCalls[1]['handle']);
@@ -173,6 +177,21 @@ class CurlPostTest extends TestCase
         $this->assertSame($handle, CurlPostGlobalState::$getinfoHandle);
         $this->assertSame(CURLINFO_RESPONSE_CODE, CurlPostGlobalState::$getinfoOption);
         $this->assertSame('RESPONSEBODY', $response);
+    }
+
+    public function testProgressCallbackAbortsOnceResponseExceedsLimit(): void
+    {
+        $pc = new CurlPost();
+        $pc->submit(new RequestParameters('secret', 'response'));
+
+        $callback = CurlPostGlobalState::$setoptCalls[0]['options'][CURLOPT_XFERINFOFUNCTION] ?? null;
+        $this->assertIsCallable($callback);
+
+        // The download total is 0 when the server does not announce a size. A non-zero return aborts the transfer.
+        $handle = CurlPostGlobalState::$initHandles[0];
+        $this->assertSame(0, $callback($handle, 0, 0, 0, 0));
+        $this->assertSame(0, $callback($handle, 0, 65536, 0, 0));
+        $this->assertSame(1, $callback($handle, 0, 65537, 0, 0));
     }
 
     public function testHandleIsReusedAcrossMultipleSubmissions(): void

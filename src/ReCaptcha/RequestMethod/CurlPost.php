@@ -139,6 +139,9 @@ class CurlPost implements RequestMethod
                 CURLOPT_CONNECTTIMEOUT => $this->timeout,
                 CURLOPT_TIMEOUT => $this->timeout,
                 CURLOPT_MAXFILESIZE => self::MAX_RESPONSE_BYTES,
+                // Before libcurl 8.4.0, CURLOPT_MAXFILESIZE does not stop a response whose size is not known in advance.
+                CURLOPT_NOPROGRESS => false,
+                CURLOPT_XFERINFOFUNCTION => static fn (object $curl, int $downloadTotal, int $downloaded): int => $downloaded > self::MAX_RESPONSE_BYTES ? 1 : 0,
             ];
 
             if (false === curl_setopt_array($handle, $options)) {
