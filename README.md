@@ -50,11 +50,12 @@ Alternatively, add the dependency directly to your `composer.json` file:
 ### Supported versions
 
 Only the current `2.x` release series receives active updates and fixes.
+`1.6.0` is the final end-of-life release of the `1.x` line.
 
 | Version | PHP Requirement | Supported |
 | :--- | :--- | :--- |
 | `2.x` | `>=8.4` | Yes |
-| `1.4` - `1.5` | `>=8.4` | No (`1.x` compatibility line) |
+| `1.4` - `1.6` | `>=8.4` | No (`1.6.0` is final `1.x` EOL release) |
 | `1.3` | `>=8.0` | No |
 | `1.2` and earlier | `>=5.5` | No |
 
@@ -75,10 +76,10 @@ own autoloader or require the needed files directly in your code.
 
 ## Upgrading from 1.x
 
-The `1.x` series is end-of-life and no longer receives active updates. Active
-development is on `2.x` (PHP `>=8.4`).
+The `1.x` series is end-of-life (`1.6.0` is the final release) and receives no
+further updates. Active development is on `2.x` (PHP `>=8.4`).
 
-**Applications on PHP `>=8.4` (`1.3.x` - `1.5.x`):** Upgrading is typically
+**Applications on PHP `>=8.4` (`1.3.x` - `1.6.x`):** Upgrading is typically
 drop-in (use `^2.4` to require the latest minor release):
 
 ```sh
