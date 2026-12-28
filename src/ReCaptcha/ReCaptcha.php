@@ -235,8 +235,8 @@ class ReCaptcha
     }
 
     /**
-     * Calls the reCAPTCHA siteverify API to verify whether the user passes
-     * CAPTCHA test and additionally runs any specified additional checks.
+     * Calls the reCAPTCHA siteverify API to verify whether the user passes the
+     * CAPTCHA test and, when siteverify succeeds, runs any configured additional checks.
      *
      * @param string      $response the user response token provided by reCAPTCHA, verifying the user on your site
      * @param null|string $remoteIp the end user's IP address
@@ -253,6 +253,10 @@ class ReCaptcha
         $params = new RequestParameters($this->secret, $response, $remoteIp, self::VERSION);
         $rawResponse = $this->requestMethod->submit($params);
         $initialResponse = Response::fromJson($rawResponse);
+        if (!$initialResponse->isSuccess()) {
+            return $initialResponse;
+        }
+
         $validationErrors = [];
 
         if (null !== $this->hostname && ('' === $this->hostname || 0 !== strcasecmp($this->hostname, $initialResponse->getHostname()))) {

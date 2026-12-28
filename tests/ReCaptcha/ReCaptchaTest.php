@@ -584,13 +584,93 @@ class ReCaptchaTest extends TestCase
         $this->assertSame([ReCaptcha::E_CHALLENGE_TIMEOUT], $withTimeout->verify('response')->getErrorCodes());
     }
 
-    public function testVerifyMergesErrors(): void
+    /**
+     * @param array<string> $expectedErrorCodes
+     */
+    #[DataProvider('failedSiteVerifyShortCircuitProvider')]
+    public function testVerifyShortCircuitsLocalChecksWhenSiteVerifyFails(string $rawJson, array $expectedErrorCodes): void
     {
-        $method = $this->getMockRequestMethod('{"success": false, "error-codes": ["initial-error"], "score": "0.1"}');
+        $method = $this->getMockRequestMethod($rawJson);
+        $rc = new ReCaptcha('secret', $method)
+            ->withExpectedHostname('example.com')
+            ->withExpectedApkPackageName('com.example.app')
+            ->withExpectedAction('login')
+            ->withScoreThreshold(0.5)
+            ->withChallengeTimeout(60)
+        ;
+
+        $response = $rc->verify('response');
+
+        $this->assertFalse($response->isSuccess());
+        $this->assertSame($expectedErrorCodes, $response->getErrorCodes());
+    }
+
+    /**
+     * @return array<string, array{string, array<string>}>
+     */
+    public static function failedSiteVerifyShortCircuitProvider(): array
+    {
+        return [
+            'upstream timeout-or-duplicate' => [
+                '{"success": false, "error-codes": ["timeout-or-duplicate"]}',
+                [ReCaptcha::E_TIMEOUT_OR_DUPLICATE],
+            ],
+            'failed without error-codes' => [
+                '{"success": false}',
+                [ReCaptcha::E_UNKNOWN_ERROR],
+            ],
+            'transport connection-failed' => [
+                '{"success": false, "error-codes": ["connection-failed"]}',
+                [ReCaptcha::E_CONNECTION_FAILED],
+            ],
+            'transport bad-response' => [
+                '{"success": false, "error-codes": ["bad-response"]}',
+                [ReCaptcha::E_BAD_RESPONSE],
+            ],
+            'invalid json' => [
+                'not json',
+                [ReCaptcha::E_INVALID_JSON],
+            ],
+        ];
+    }
+
+    public function testVerifyShortCircuitPreservesFailedResponseMetadata(): void
+    {
+        $method = $this->getMockRequestMethod(
+            '{"success": false, "error-codes": ["initial-error"], "hostname": "other.host", "apk_package_name": "other.apk", "action": "other", "score": "0.1", "challenge_ts": "2018-01-01T00:00:00Z"}'
+        );
+        $rc = new ReCaptcha('secret', $method)
+            ->withExpectedHostname('example.com')
+            ->withExpectedApkPackageName('com.example.app')
+            ->withExpectedAction('login')
+            ->withScoreThreshold(0.5)
+            ->withChallengeTimeout(60)
+        ;
+
+        $response = $rc->verify('response');
+
+        $this->assertSame(
+            [
+                'success' => false,
+                'hostname' => 'other.host',
+                'challenge_ts' => '2018-01-01T00:00:00Z',
+                'apk_package_name' => 'other.apk',
+                'score' => 0.1,
+                'action' => 'other',
+                'error-codes' => ['initial-error'],
+            ],
+            $response->toArray()
+        );
+    }
+
+    public function testVerifyMergesLocalErrorsWhenSiteVerifySucceedsWithErrorCodes(): void
+    {
+        $method = $this->getMockRequestMethod('{"success": true, "error-codes": ["over-quota"], "score": "0.1"}');
         $rc = new ReCaptcha('secret', $method);
         $response = $rc->setScoreThreshold(0.5)->verify('response');
+
         $this->assertFalse($response->isSuccess());
-        $this->assertSame(['initial-error', ReCaptcha::E_SCORE_THRESHOLD_NOT_MET], $response->getErrorCodes());
+        $this->assertSame(['over-quota', ReCaptcha::E_SCORE_THRESHOLD_NOT_MET], $response->getErrorCodes());
     }
 
     public function testStandaloneAutoloaderLoadsClassesAndRejectsInvalidNamesInIsolatedProcess(): void

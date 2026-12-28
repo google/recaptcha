@@ -39,10 +39,13 @@ the README for details.
   `RequestMethod` instance so `CurlPost` preserves connection reuse in
   synchronous runtimes (such as PHP-FPM). In concurrent coroutine or Fiber
   runtimes, inject a coroutine-safe `RequestMethod` implementation.
-- When additional validation checks fail locally, `ReCaptcha::verify()` merges
-  the local error codes (`E_HOSTNAME_MISMATCH`, `E_APK_PACKAGE_NAME_MISMATCH`,
-  `E_ACTION_MISMATCH`, `E_SCORE_THRESHOLD_NOT_MET`, `E_CHALLENGE_TIMEOUT`) after
-  any upstream error codes returned by the `siteverify` endpoint.
+- Local validation checks (`E_HOSTNAME_MISMATCH`, `E_APK_PACKAGE_NAME_MISMATCH`,
+  `E_ACTION_MISMATCH`, `E_SCORE_THRESHOLD_NOT_MET`, `E_CHALLENGE_TIMEOUT`) run
+  only when `siteverify` returns `"success": true`. Failed `siteverify` or
+  transport responses short-circuit and return immediately without appending
+  local validation errors. When a `"success": true` response includes upstream
+  `error-codes` (such as over-quota warnings) and a local check fails, local
+  error codes are merged after those upstream codes.
 - `apk_package_name` / `withExpectedApkPackageName()` applies only to the
   discontinued SafetyNet reCAPTCHA Android API (shut down in Q3 2025). Android
   apps should use [`google/cloud-recaptcha-enterprise`](https://github.com/googleapis/google-cloud-php-recaptcha-enterprise)
@@ -155,8 +158,9 @@ final readonly class Psr18Post implements RequestMethod
 
 ### Error conventions
 
-The client returns the response as provided by the reCAPTCHA service augmented
-with additional error codes based on the client's checks. When adding a new
+The client returns the response as provided by the reCAPTCHA service, running
+additional client-side checks only when `"success": true` and augmenting
+`error-codes` if any of those checks fail. When adding a new
 [`RequestMethod`](./src/ReCaptcha/RequestMethod.php), ensure that it returns
 `ReCaptcha::E_CONNECTION_FAILED` and `ReCaptcha::E_BAD_RESPONSE` where
 appropriate.
