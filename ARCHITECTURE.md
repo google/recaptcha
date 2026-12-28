@@ -46,9 +46,11 @@ the README for details.
   local validation errors. When a `"success": true` response includes upstream
   `error-codes` (such as over-quota warnings) and a local check fails, local
   error codes are merged after those upstream codes.
-- `apk_package_name` / `withExpectedApkPackageName()` applies only to the
-  discontinued SafetyNet reCAPTCHA Android API (shut down in Q3 2025). Android
-  apps should use [`google/cloud-recaptcha-enterprise`](https://github.com/googleapis/google-cloud-php-recaptcha-enterprise)
+- `E_APK_PACKAGE_NAME_MISMATCH`, `setExpectedApkPackageName()`,
+  `withExpectedApkPackageName()`, and `Response::getApkPackageName()` are
+  `@deprecated` for removal in `3.0.0` because `apk_package_name` applies only
+  to the discontinued SafetyNet reCAPTCHA Android API (shut down in Q3 2025).
+  Android apps should use [`google/cloud-recaptcha-enterprise`](https://github.com/googleapis/google-cloud-php-recaptcha-enterprise)
   with the Google Cloud reCAPTCHA Mobile SDK.
 
 ## Security & Transport Invariants

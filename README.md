@@ -169,17 +169,17 @@ injection container or persistent worker runtime:
   `challenge_ts` (the challenge load timestamp). Google already expires tokens
   after 2 minutes (`timeout-or-duplicate`), so use this method only to enforce
   a stricter window (`< 120` seconds).
-- `withExpectedApkPackageName(string $apkPackageName)`: verifies the Android
-  APK package name. **Legacy SafetyNet only:** `apk_package_name` applies only
-  to the discontinued SafetyNet reCAPTCHA Android API (shut down in Q3 2025).
-  Android applications should migrate to
+- `withExpectedApkPackageName(string $apkPackageName)` (and mutable
+  `setExpectedApkPackageName()`): verifies the Android APK package name.
+  **Deprecated (SafetyNet only):** `apk_package_name` applies only to the
+  discontinued SafetyNet reCAPTCHA Android API (shut down in Q3 2025) and is
+  scheduled for removal in `3.0.0`. Android applications should migrate to
   [`google/cloud-recaptcha-enterprise`](https://github.com/googleapis/google-cloud-php-recaptcha-enterprise)
   with the Google Cloud reCAPTCHA Mobile SDK.
 
-Legacy mutable counterparts (`setExpectedHostname()`, `setExpectedAction()`,
-`setScoreThreshold()`, `setChallengeTimeout()`, and
-`setExpectedApkPackageName()`) remain supported for single-use instances and
-mutate `$this` in place before returning it.
+Mutable counterparts (`setExpectedHostname()`, `setExpectedAction()`,
+`setScoreThreshold()`, and `setChallengeTimeout()`) remain supported for
+single-use instances and mutate `$this` in place before returning it.
 
 > [!NOTE]
 > **Transport sharing across `with*()` clones:** Cloned `ReCaptcha` instances
@@ -209,7 +209,7 @@ implements `\JsonSerializable` and exposes the following methods:
 | `getChallengeTs()` | `string` | ISO-8601 timestamp of challenge load |
 | `getScore()` | `?float` | Score (`0.0` to `1.0`) for v3 responses, or `null` |
 | `getAction()` | `string` | Action name for v3 responses |
-| `getApkPackageName()` | `string` | Android APK package name (legacy SafetyNet only) |
+| `getApkPackageName()` | `string` | Android APK package name (deprecated; legacy SafetyNet only) |
 | `toArray()` | `array` | Associative array representation (also returned by `jsonSerialize()`) |
 
 Error code constants are defined on `ReCaptcha` for both library-generated

@@ -53,7 +53,7 @@ readonly class Response implements \JsonSerializable
      * @param array<string> $errorCodes     error code strings
      * @param string        $hostname       the hostname of the site where the reCAPTCHA was solved
      * @param string        $challengeTs    timestamp of the challenge load (ISO format yyyy-MM-dd'T'HH:mm:ssZZ)
-     * @param string        $apkPackageName APK package name
+     * @param string        $apkPackageName APK package name (deprecated: legacy SafetyNet Android API; scheduled for removal in 3.0.0)
      * @param ?float        $score          score assigned to the request
      * @param string        $action         action as specified by the page
      */
@@ -147,6 +147,8 @@ readonly class Response implements \JsonSerializable
 
     /**
      * Get APK package name.
+     *
+     * @deprecated SafetyNet reCAPTCHA for Android was shut down in Q3 2025; use google/cloud-recaptcha-enterprise for Android apps. Scheduled for removal in 3.0.0.
      */
     public function getApkPackageName(): string
     {

@@ -152,6 +152,8 @@ class ReCaptcha
     /**
      * Expected APK package name did not match.
      *
+     * @deprecated SafetyNet reCAPTCHA for Android was shut down in Q3 2025; use google/cloud-recaptcha-enterprise for Android apps. Scheduled for removal in 3.0.0.
+     *
      * @var string
      */
     public const E_APK_PACKAGE_NAME_MISMATCH = 'apk_package_name-mismatch';
@@ -331,6 +333,8 @@ class ReCaptcha
     /**
      * Provide an APK package name to match against in verify().
      *
+     * @deprecated SafetyNet reCAPTCHA for Android was shut down in Q3 2025; use google/cloud-recaptcha-enterprise for Android apps. Scheduled for removal in 3.0.0.
+     *
      * @param string $apkPackageName Expected APK package name
      *
      * @return ReCaptcha Current instance for fluent interface
@@ -344,6 +348,8 @@ class ReCaptcha
 
     /**
      * Return a new instance with the expected APK package name configured without mutating the current instance.
+     *
+     * @deprecated SafetyNet reCAPTCHA for Android was shut down in Q3 2025; use google/cloud-recaptcha-enterprise for Android apps. Scheduled for removal in 3.0.0.
      *
      * @param string $apkPackageName Expected APK package name
      *
