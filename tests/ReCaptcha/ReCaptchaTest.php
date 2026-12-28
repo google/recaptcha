@@ -604,10 +604,14 @@ class ReCaptchaTest extends TestCase
                 'preloaded' => $preloaded,
                 'recaptcha' => class_exists('ReCaptcha\ReCaptcha'),
                 'nested' => class_exists('ReCaptcha\RequestMethod\CurlPost'),
-                'test_class' => class_exists('ReCaptcha\GlobalState'),
                 'missing' => class_exists('ReCaptcha\NonExistentClass'),
                 'other_namespace' => class_exists('NonExistentVendor\NonExistentClass'),
             ];
+
+            $includedBeforeTests = count(get_included_files());
+            $results['test_class'] = class_exists('ReCaptcha\GlobalState');
+            $results['nested_test_class'] = class_exists('ReCaptcha\RequestMethod\CurlPostGlobalState');
+            $results['no_test_files_included'] = count(get_included_files()) === $includedBeforeTests;
 
             $includedBeforeInvalid = count(get_included_files());
             $results['traversal_composer'] = class_exists('ReCaptcha\..\composer');
@@ -649,9 +653,11 @@ class ReCaptchaTest extends TestCase
                 'preloaded' => false,
                 'recaptcha' => true,
                 'nested' => true,
-                'test_class' => true,
                 'missing' => false,
                 'other_namespace' => false,
+                'test_class' => false,
+                'nested_test_class' => false,
+                'no_test_files_included' => true,
                 'traversal_composer' => false,
                 'traversal_autoload' => false,
                 'traversal_slash' => false,
