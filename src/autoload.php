@@ -50,21 +50,8 @@ spl_autoload_register(static function (string $class): void {
      */
     $class = str_replace('\\', '/', $class);
 
-    /* First, check under the current directory. It is important that
-     * we look here first, so that we don't waste time searching for
-     * test classes in the common case.
-     */
+    // Only load runtime classes from the source directory.
     $path = __DIR__.'/'.$class.'.php';
-    if (is_file($path) && is_readable($path)) {
-        require_once $path;
-
-        return;
-    }
-
-    /* If we didn't find what we're looking for already, maybe it's
-     * a test class?
-     */
-    $path = __DIR__.'/../tests/'.$class.'.php';
     if (is_file($path) && is_readable($path)) {
         require_once $path;
     }
