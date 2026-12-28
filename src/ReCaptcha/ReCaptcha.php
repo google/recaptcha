@@ -302,6 +302,8 @@ class ReCaptcha
      * @param string $hostname Expected hostname
      *
      * @return ReCaptcha Current instance for fluent interface
+     *
+     * @deprecated use withExpectedHostname() instead, this method will be removed in 3.0.0
      */
     public function setExpectedHostname(string $hostname): self
     {
@@ -320,8 +322,9 @@ class ReCaptcha
     public function withExpectedHostname(string $hostname): self
     {
         $clone = clone $this;
+        $clone->hostname = $hostname;
 
-        return $clone->setExpectedHostname($hostname);
+        return $clone;
     }
 
     /**
@@ -330,6 +333,8 @@ class ReCaptcha
      * @param string $apkPackageName Expected APK package name
      *
      * @return ReCaptcha Current instance for fluent interface
+     *
+     * @deprecated use withExpectedApkPackageName() instead, this method will be removed in 3.0.0
      */
     public function setExpectedApkPackageName(string $apkPackageName): self
     {
@@ -348,8 +353,9 @@ class ReCaptcha
     public function withExpectedApkPackageName(string $apkPackageName): self
     {
         $clone = clone $this;
+        $clone->apkPackageName = $apkPackageName;
 
-        return $clone->setExpectedApkPackageName($apkPackageName);
+        return $clone;
     }
 
     /**
@@ -359,6 +365,8 @@ class ReCaptcha
      * @param string $action Expected action
      *
      * @return ReCaptcha Current instance for fluent interface
+     *
+     * @deprecated use withExpectedAction() instead, this method will be removed in 3.0.0
      */
     public function setExpectedAction(string $action): self
     {
@@ -377,8 +385,9 @@ class ReCaptcha
     public function withExpectedAction(string $action): self
     {
         $clone = clone $this;
+        $clone->action = $action;
 
-        return $clone->setExpectedAction($action);
+        return $clone;
     }
 
     /**
@@ -388,6 +397,8 @@ class ReCaptcha
      * @param float $threshold Expected threshold
      *
      * @return ReCaptcha Current instance for fluent interface
+     *
+     * @deprecated use withScoreThreshold() instead, this method will be removed in 3.0.0
      */
     public function setScoreThreshold(float $threshold): self
     {
@@ -406,8 +417,9 @@ class ReCaptcha
     public function withScoreThreshold(float $threshold): self
     {
         $clone = clone $this;
+        $clone->threshold = $threshold;
 
-        return $clone->setScoreThreshold($threshold);
+        return $clone;
     }
 
     /**
@@ -416,6 +428,8 @@ class ReCaptcha
      * @param int $timeoutSeconds Maximum time (seconds) elapsed since the challenge timestamp
      *
      * @return ReCaptcha Current instance for fluent interface
+     *
+     * @deprecated use withChallengeTimeout() instead, this method will be removed in 3.0.0
      */
     public function setChallengeTimeout(int $timeoutSeconds): self
     {
@@ -434,8 +448,9 @@ class ReCaptcha
     public function withChallengeTimeout(int $timeoutSeconds): self
     {
         $clone = clone $this;
+        $clone->timeoutSeconds = $timeoutSeconds;
 
-        return $clone->setChallengeTimeout($timeoutSeconds);
+        return $clone;
     }
 
     /**

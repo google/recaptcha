@@ -34,7 +34,7 @@ the README for details.
 - [`ReCaptcha`](./src/ReCaptcha/ReCaptcha.php) uses immutable `with*()` builders
   as its primary configuration API, cloning the client instance so a shared base
   verifier can safely derive route-specific rules. Legacy mutable `set*()`
-  methods remain available for single-use instances.
+  methods still work in `2.x` but are deprecated and will be removed in `3.0.0`.
 - Clones produced by `with*()` intentionally share the underlying
   `RequestMethod` instance so `CurlPost` preserves connection reuse in
   synchronous runtimes (such as PHP-FPM). In concurrent coroutine or Fiber
