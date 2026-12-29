@@ -49,7 +49,7 @@ class ReCaptcha
      *
      * @var string
      */
-    public const VERSION = 'php_2.4.1';
+    public const VERSION = 'php_2.5.0';
 
     /**
      * URL for reCAPTCHA siteverify API.

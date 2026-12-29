@@ -16,7 +16,7 @@ Cloud-migrated reCAPTCHA v2 and v3 keys using their legacy secret key.
 - Cloud Console: https://console.cloud.google.com/security/recaptcha
 - This repo: https://github.com/google/recaptcha
 - Hosted demo: https://recaptcha-demo.appspot.com/
-- Version: 2.4.1
+- Version: 2.5.0
 - License: BSD, see [LICENSE](LICENSE)
 
 > [!IMPORTANT]
@@ -80,7 +80,7 @@ The `1.x` series is end-of-life (`1.6.0` is the final release) and receives no
 further updates. Active development is on `2.x` (PHP `>=8.4`).
 
 **Applications on PHP `>=8.4` (`1.3.x` - `1.6.x`):** Upgrading is typically
-drop-in (use `^2.4` to require the latest minor release):
+drop-in (use `^2.5` to require the latest minor release):
 
 ```sh
 composer require google/recaptcha "^2.0"
