@@ -105,8 +105,8 @@ composer require google/recaptcha "^2.0"
   `submit(RequestParameters $params): string`, and
   `ReCaptcha::verify(string $response, ...)` rejects `null` (coalesce nullable
   inputs such as `$_POST[...] ?? ''`).
-- `Response` and `RequestParameters` are `readonly` classes (`Response` cannot
-  be mocked with PHPUnit's `createMock()`; instantiate `new Response(...)`
+- `Response` and `RequestParameters` are `readonly` classes (`createMock()`
+  cannot mock `Response` before PHPUnit 11.2; instantiate `new Response(...)`
   directly or mock `RequestMethod`).
 - Internal `RequestMethod\Curl` and `RequestMethod\Socket` wrapper classes were
   removed (`CurlPost` and `SocketPost` constructors now take
